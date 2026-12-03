@@ -1462,10 +1462,42 @@ button:disabled {
 
 .death-actions {
   width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
 }
 
 .death-actions button {
   width: 100%;
+}
+
+.death-view-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.death-tab-btn {
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #141e2a;
+  border: 1px solid var(--border-ink);
+  color: var(--text-sub);
+  border-radius: var(--radius-sm);
+}
+
+.death-tab-btn.active {
+  background: rgba(212, 168, 83, 0.16);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.death-full-records {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 6px;
 }
 
 /* ---------- Responsive (Mobile-ready) ---------- */

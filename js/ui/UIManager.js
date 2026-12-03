@@ -21,6 +21,7 @@
       this.gm = gameManager;
       this.renderer = pixelRenderer;
       this.recordFilter = 'all'; // 'all' | 'milestone'
+      this.deathViewTab = 'summary'; // 'summary' | 'all_records'
       this._lastRenderedTab = null;
       this.el = this._cacheElements();
       this._bindStaticEvents();
@@ -84,6 +85,7 @@
         deathOverlay: $('death-overlay'),
         deathSubtitle: $('death-subtitle'),
         deathSummaryBody: $('death-summary-body'),
+        btnDeathExport: $('btn-death-export'),
         btnReincarnate: $('btn-reincarnate'),
 
         sidePanel: $('side-panel'),
@@ -118,8 +120,7 @@
       });
 
       this.el.btnBackTitle.addEventListener('click', () => {
-        this.gm.phase = 'title';
-        this._renderPhase('title');
+        this.gm.returnFromCreation();
       });
 
       this.el.btnRandomName.addEventListener('click', () => {
@@ -169,6 +170,23 @@
           this.showToast(res.error || '저장에 실패했습니다.');
         }
       });
+
+      if (this.el.btnDeathExport) {
+        this.el.btnDeathExport.addEventListener('click', () => {
+          const chName = this.gm.character ? this.gm.character.name : 'seondorok';
+          const json = this.gm.exportSaveJson();
+          const blob = new Blob([json], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `seondorok_v02_backup_${chName}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          this.showToast('사망 캐릭터와 전체 기록이 포함된 JSON 백업을 내려받았습니다.');
+        });
+      }
 
       this.el.btnReincarnate.addEventListener('click', () => {
         this.gm.beginCharacterCreation();
@@ -343,6 +361,7 @@
       this.el.btnToggleAuto.disabled = !ch.isAlive;
       this.el.btnTimeSpeed.textContent = `${speed}배속`;
       this.el.btnTimeSpeed.disabled = !ch.isAlive;
+      this.el.btnQuickSave.disabled = !ch.isAlive;
       this.el.sceneAutoPill.classList.toggle('hidden', !isAuto);
       if (isAuto) {
         this.el.sceneAutoPill.textContent = this.gm.autoMeditate
@@ -373,6 +392,10 @@
 
     _renderDeathOverlay(summary) {
       if (!summary) return;
+      const fullRecords =
+        this.gm.character && Array.isArray(this.gm.character.records)
+          ? this.gm.character.records
+          : [];
       this.el.deathSubtitle.textContent = `${summary.name} · ${summary.realmLabel} · 향년 ${summary.ageYears}세 (${summary.status})`;
 
       const highlightsHtml =
@@ -389,7 +412,24 @@
               .join('')
           : '<p class="destiny-desc">기록된 주요 발자취가 없습니다.</p>';
 
-      this.el.deathSummaryBody.innerHTML = `
+      const fullRecordsHtml = fullRecords.length
+        ? fullRecords
+            .map((r) => {
+              const isMilestone = r.type === 'milestone';
+              return `
+                <article class="record-entry ${isMilestone ? 'milestone' : ''}">
+                  <div class="record-entry-head">
+                    <span class="record-date">${this._escape(r.date)}</span>
+                    <span class="record-badge ${isMilestone ? 'badge-milestone' : ''}">${isMilestone ? '주요' : '수련'}</span>
+                  </div>
+                  <div class="record-body">${this._escape(r.text)}</div>
+                </article>
+              `;
+            })
+            .join('')
+        : '<p class="destiny-desc">보존된 일지가 없습니다.</p>';
+
+      const summarySectionHtml = `
         <div class="info-kv-list">
           <div class="info-kv"><span>최종 경지</span><strong class="accent-gold">${this._escape(summary.realmLabel)}</strong></div>
           <div class="info-kv"><span>영근 / 천부</span><strong>${this._escape(summary.rootLabel)} · ${this._escape(summary.talentName)}</strong></div>
@@ -398,9 +438,31 @@
           <div class="info-kv"><span>경지 돌파 횟수</span><strong class="accent-jade">${summary.breakthroughCount}회 (대경지 ${summary.realmBreakthroughCount}회)</strong></div>
           <div class="info-kv"><span>마지막 선력</span><strong>${this._escape(summary.finalDate)}</strong></div>
         </div>
-        <span class="section-label" style="margin-top:4px;">생전 주요 행적</span>
+        <span class="section-label" style="margin-top:4px;">생전 주요 행적 (요약)</span>
         <div class="record-list">${highlightsHtml}</div>
       `;
+
+      const fullRecordsSectionHtml = `
+        <span class="section-label">보존된 전체 인생 기록 (${fullRecords.length}건)</span>
+        <div id="death-full-records-scroll" class="record-scroll-area death-full-records">
+          <div class="record-list">${fullRecordsHtml}</div>
+        </div>
+      `;
+
+      this.el.deathSummaryBody.innerHTML = `
+        <div class="death-view-tabs" role="tablist" aria-label="좌화 기록 보기 전환">
+          <button class="death-tab-btn ${this.deathViewTab === 'summary' ? 'active' : ''}" data-death-tab="summary" type="button">생애 요약</button>
+          <button class="death-tab-btn ${this.deathViewTab === 'all_records' ? 'active' : ''}" data-death-tab="all_records" type="button">전체 인생 기록 (${fullRecords.length}건)</button>
+        </div>
+        ${this.deathViewTab === 'all_records' ? fullRecordsSectionHtml : summarySectionHtml}
+      `;
+
+      this.el.deathSummaryBody.querySelectorAll('.death-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.deathViewTab = btn.dataset.deathTab === 'all_records' ? 'all_records' : 'summary';
+          this._renderDeathOverlay(summary);
+        });
+      });
     }
 
     _getQiDisplay(ch, reqQi) {

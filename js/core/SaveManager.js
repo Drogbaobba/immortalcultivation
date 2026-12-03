@@ -183,6 +183,17 @@
           realmBreakthroughCount: Number(tp.realmBreakthroughCount) || 0
         };
 
+        // Preserve death & archive metadata
+        ch.isAlive = ch.isAlive !== false;
+        ch.deathReason = ch.deathReason || null;
+        ch.archived = Boolean(ch.archived);
+
+        // Preserve phase & deathSummary if dead
+        clone.data.phase = ch.isAlive ? (clone.data.phase || 'playing') : 'dead';
+        if (clone.data.deathSummary) {
+          clone.data.deathSummary = { ...clone.data.deathSummary };
+        }
+
         // Ensure integer Qi matching v0.1 floor value
         ch.qi = Math.max(0, Math.floor(Number(ch.qi) || 0));
 
@@ -244,6 +255,10 @@
         return { ok: false, error: '영기 값 보존 검증 실패.' };
       }
 
+      if (Boolean(origCh.isAlive !== false) !== Boolean(migCh.isAlive !== false)) {
+        return { ok: false, error: '생존/사망 상태 보존 검증 실패.' };
+      }
+
       const origRecords = Array.isArray(origCh.records) ? origCh.records : [];
       const migRecords = Array.isArray(migCh.records) ? migCh.records : [];
       if (origRecords.length !== migRecords.length) {
@@ -288,8 +303,31 @@
       }
     }
 
+    hasLifeRecord(summaryOrId) {
+      const list = this.getLifeRecords();
+      if (!summaryOrId) return false;
+      const targetId = typeof summaryOrId === 'string' ? summaryOrId : summaryOrId.id;
+      return list.some((item) => {
+        if (targetId && item.id) {
+          return item.id === targetId;
+        }
+        if (typeof summaryOrId === 'object' && !item.id) {
+          return (
+            item.name === summaryOrId.name &&
+            item.finalDate === summaryOrId.finalDate &&
+            item.ageYears === summaryOrId.ageYears
+          );
+        }
+        return false;
+      });
+    }
+
     addLifeRecord(summary) {
       try {
+        if (!summary) return false;
+        if (this.hasLifeRecord(summary)) {
+          return true;
+        }
         const list = this.getLifeRecords();
         list.unshift({
           ...summary,

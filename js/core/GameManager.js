@@ -107,11 +107,74 @@
 
     async init() {
       await this.dataLoader.loadAll();
+
+      // If the active save slot holds a deceased cultivator, restore the permanent death screen directly
+      const preview = this.save.load();
+      if (
+        preview &&
+        preview.data &&
+        preview.data.character &&
+        (preview.data.character.isAlive === false || preview.data.phase === 'dead')
+      ) {
+        const res = this.save.loadAndMigrate(this.dataLoader);
+        if (res.ok && res.envelope) {
+          this._restoreDeadState(res.envelope);
+          return;
+        }
+      }
+
       this.phase = 'title';
       this.events.emit('game:ready', {
         hasSave: this.save.hasSave(),
         loadedFrom: this.dataLoader.loadedFrom
       });
+    }
+
+    _restoreDeadState(envelope) {
+      this.time.stopAuto();
+      this.character = IC.Character.deserialize(envelope.data.character);
+      this.character.isAlive = false;
+      this.time.deserialize(envelope.data.time);
+
+      const dateText = this.time.getDate().formatted;
+      const reason = this.character.deathReason || '수명 소진 (좌화)';
+
+      // Ensure archive contains this deceased character once (ID-based dedup protects against duplicates)
+      if (!this.save.hasLifeRecord({ id: this.character.id, name: this.character.name, finalDate: dateText, ageYears: this.character.ageYears })) {
+        this.lifeRecords.archiveCharacter(this.character, dateText, reason);
+      } else {
+        this.character.archived = true;
+      }
+
+      this.lastDeathSummary =
+        envelope.data.deathSummary ||
+        this.lifeRecords.buildSummary(this.character, dateText, reason);
+      this.lastActionSummary = null;
+      this.phase = 'dead';
+      this.activeTab = 'records';
+
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
+      this.events.emit('character:died', {
+        summary: this.lastDeathSummary,
+        records: this.character.records
+      });
+      this.events.emit('phase:changed', { phase: this.phase });
+      this.events.emit('state:updated', this.getSnapshot());
+    }
+
+    returnFromCreation() {
+      const preview = this.save.load();
+      if (
+        preview &&
+        preview.data &&
+        preview.data.character &&
+        (preview.data.character.isAlive === false || preview.data.phase === 'dead')
+      ) {
+        this._restoreDeadState(preview);
+        return;
+      }
+      this.phase = 'title';
+      this.events.emit('phase:changed', { phase: this.phase });
     }
 
     hasExistingSave() {
@@ -188,9 +251,9 @@
       this.lastActionSummary = null;
       this.lastDeathSummary = null;
 
-      if (!this.character.isAlive) {
-        this._handlePermanentDeath(this.character.deathReason || '수명 소진 (좌화)');
-        return { ok: false, error: '이미 영면한 수행자는 다시 플레이할 수 없습니다.' };
+      if (!this.character.isAlive || loaded.data.phase === 'dead') {
+        this._restoreDeadState(loaded);
+        return { ok: true, restoredDead: true, migrated: res.migrated, fromVersion: res.fromVersion };
       }
 
       this.phase = 'playing';
@@ -212,6 +275,7 @@
         return { ok: false, error: '저장할 생존 캐릭터가 없습니다.' };
       }
       const result = this.save.save({
+        phase: 'playing',
         character: this.character.serialize(),
         time: this.time.serialize(),
         cultivationState: {
@@ -254,6 +318,9 @@
     }
 
     cycleTimeSpeed() {
+      if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
+        return this.time.getSpeed();
+      }
       const speed = this.time.cycleSpeed();
       this.events.emit('state:updated', this.getSnapshot());
       return speed;
@@ -597,10 +664,26 @@
       );
 
       this.lastDeathSummary = this.lifeRecords.archiveCharacter(this.character, dateText, reason);
-      this.save.clearSave();
+      this.character.archived = true;
       this.phase = 'dead';
+      this.activeTab = 'records';
 
-      this.events.emit('character:died', { summary: this.lastDeathSummary });
+      // Persist read-only dead snapshot (with full records & deathSummary) instead of clearing the slot
+      this.save.save({
+        phase: 'dead',
+        character: this.character.serialize(),
+        time: this.time.serialize(),
+        cultivationState: {
+          selectedPeriodDays: this.selectedPeriodDays,
+          autoMeditate: false
+        },
+        deathSummary: this.lastDeathSummary
+      });
+
+      this.events.emit('character:died', {
+        summary: this.lastDeathSummary,
+        records: this.character.records
+      });
       this.events.emit('phase:changed', { phase: this.phase });
       this.events.emit('state:updated', this.getSnapshot());
     }

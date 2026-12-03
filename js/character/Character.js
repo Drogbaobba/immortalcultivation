@@ -72,6 +72,7 @@
       this.location = config.location || '청운산 초가집 · 수련처';
       this.isAlive = config.isAlive !== false;
       this.deathReason = config.deathReason || null;
+      this.archived = Boolean(config.archived);
       this.records = Array.isArray(config.records) ? config.records.map((r) => ({ ...r })) : [];
 
       const tp = config.trainingProgress || {};
@@ -428,6 +429,7 @@
         location: this.location,
         isAlive: this.isAlive,
         deathReason: this.deathReason,
+        archived: this.archived,
         hp: this.hp,
         mp: this.mp,
         sp: this.sp,
