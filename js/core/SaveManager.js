@@ -11,6 +11,8 @@
   const SAVE_KEY = 'immortal_cultivation_save_v1';
   const BACKUP_V01_KEY = 'immortal_cultivation_save_backup_v0_1_0';
   const ARCHIVE_KEY = 'immortal_cultivation_life_records_v1';
+  // Storage schema version (distinct from game release version e.g. v0.2.1):
+  // stays at '0.2.0' for backward-compatible additive fields so existing v0.2.0 saves need no forced migration.
   const SAVE_VERSION = '0.2.0';
 
   class SaveManager {
@@ -378,7 +380,26 @@
         }
 
         if (Array.isArray(parsed.lifeRecords)) {
-          global.localStorage.setItem(this.archiveKey, JSON.stringify(parsed.lifeRecords.slice(0, 30)));
+          const deduped = [];
+          const seenIds = new Set();
+          const seenLegacy = new Set();
+          parsed.lifeRecords.forEach((item) => {
+            if (!item || typeof item !== 'object') return;
+            if (item.id) {
+              if (seenIds.has(item.id)) return;
+              seenIds.add(item.id);
+            } else {
+              const key = `${item.name}|${item.finalDate}|${item.ageYears}`;
+              if (seenLegacy.has(key)) return;
+              seenLegacy.add(key);
+            }
+            deduped.push({
+              ...item,
+              highlights: Array.isArray(item.highlights) ? item.highlights.map((h) => ({ ...h })) : [],
+              records: Array.isArray(item.records) ? item.records.map((r) => ({ ...r })) : undefined
+            });
+          });
+          global.localStorage.setItem(this.archiveKey, JSON.stringify(deduped.slice(0, 30)));
         }
 
         return { ok: true };

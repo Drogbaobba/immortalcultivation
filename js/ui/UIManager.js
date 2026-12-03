@@ -22,6 +22,8 @@
       this.renderer = pixelRenderer;
       this.recordFilter = 'all'; // 'all' | 'milestone'
       this.deathViewTab = 'summary'; // 'summary' | 'all_records'
+      this.selectedArchiveKey = null;
+      this.archiveViewMode = 'all'; // 'all' | 'highlights'
       this._lastRenderedTab = null;
       this.el = this._cacheElements();
       this._bindStaticEvents();
@@ -504,8 +506,10 @@
       const prevPanelScroll = sameTab ? this.el.panelContent.scrollTop : 0;
       const prevCurrentRecEl = sameTab ? document.getElementById('current-records-scroll') : null;
       const prevArchiveRecEl = sameTab ? document.getElementById('archive-records-scroll') : null;
+      const prevArchiveDetailEl = sameTab ? document.getElementById('archive-detail-scroll') : null;
       const prevCurrentScroll = prevCurrentRecEl ? prevCurrentRecEl.scrollTop : 0;
       const prevArchiveScroll = prevArchiveRecEl ? prevArchiveRecEl.scrollTop : 0;
+      const prevArchiveDetailScroll = prevArchiveDetailEl ? prevArchiveDetailEl.scrollTop : 0;
 
       switch (tab) {
         case 'character':
@@ -551,8 +555,10 @@
         this.el.panelContent.scrollTop = prevPanelScroll;
         const nextCurrentRecEl = document.getElementById('current-records-scroll');
         const nextArchiveRecEl = document.getElementById('archive-records-scroll');
+        const nextArchiveDetailEl = document.getElementById('archive-detail-scroll');
         if (nextCurrentRecEl) nextCurrentRecEl.scrollTop = prevCurrentScroll;
         if (nextArchiveRecEl) nextArchiveRecEl.scrollTop = prevArchiveScroll;
+        if (nextArchiveDetailEl) nextArchiveDetailEl.scrollTop = prevArchiveDetailScroll;
       } else {
         this.el.panelContent.scrollTop = 0;
       }
@@ -1138,6 +1144,10 @@
       }
     }
 
+    _getArchiveEntryKey(entry, idx) {
+      return entry && entry.id ? entry.id : `legacy_${idx}_${entry.name || ''}_${entry.finalDate || ''}`;
+    }
+
     _renderRecordsTab(ch) {
       const archives = this.gm.getLifeRecords();
       const filteredRecords =
@@ -1162,11 +1172,24 @@
             .join('')
         : '<p class="destiny-desc">표시할 기록이 없습니다.</p>';
 
+      let selectedArchive = null;
+
       const archiveHtml = archives.length
         ? archives
-            .map(
-              (a) => `
-              <article class="record-entry">
+            .map((a, idx) => {
+              const key = this._getArchiveEntryKey(a, idx);
+              const isSelected = this.selectedArchiveKey === key;
+              if (isSelected) selectedArchive = a;
+              const fullCount = Array.isArray(a.records) ? a.records.length : 0;
+              const hlCount = Array.isArray(a.highlights) ? a.highlights.length : 0;
+              const btnText = isSelected
+                ? '닫기'
+                : fullCount > 0
+                ? `전체 기록 (${fullCount}건)`
+                : `주요 요약 (${hlCount}건)`;
+
+              return `
+              <article class="record-entry archive-item ${isSelected ? 'selected' : ''}">
                 <div class="record-entry-head">
                   <span class="record-date">${this._escape(a.finalDate || '')}</span>
                   <span class="record-badge">${this._escape(a.status || '기록')}</span>
@@ -1174,14 +1197,66 @@
                 <div class="record-body">
                   <strong>${this._escape(a.name)}</strong> — <span class="accent-gold">${this._escape(a.realmLabel)}</span> (${a.ageYears}/${a.lifespan}세)
                 </div>
-                <div class="record-submeta">${this._escape(a.rootLabel)} · ${this._escape(a.talentName)}${
-                  typeof a.breakthroughCount === 'number' ? ` · 돌파 ${a.breakthroughCount}회` : ''
-                }</div>
+                <div class="archive-item-footer">
+                  <span class="record-submeta">${this._escape(a.rootLabel)} · ${this._escape(a.talentName)}${
+                    typeof a.breakthroughCount === 'number' ? ` · 돌파 ${a.breakthroughCount}회` : ''
+                  }</span>
+                  <button class="btn-ink btn-xs btn-view-archive" data-archive-key="${this._escape(key)}" type="button">${this._escape(btnText)}</button>
+                </div>
               </article>
-            `
-            )
+            `;
+            })
             .join('')
         : '<p class="destiny-desc">보존된 이전 생의 기록이 아직 없습니다.</p>';
+
+      let selectedArchiveDetailHtml = '';
+      if (selectedArchive) {
+        const hasFull = Array.isArray(selectedArchive.records) && selectedArchive.records.length > 0;
+        const highlights = Array.isArray(selectedArchive.highlights) ? selectedArchive.highlights : [];
+        const fullList = hasFull ? selectedArchive.records : highlights;
+        const activeList = this.archiveViewMode === 'highlights' ? highlights : fullList;
+
+        const detailEntriesHtml = activeList.length
+          ? activeList
+              .map((r) => {
+                const isMilestone = r.type === 'milestone' || this.archiveViewMode === 'highlights';
+                return `
+                  <article class="record-entry ${isMilestone ? 'milestone' : ''}">
+                    <div class="record-entry-head">
+                      <span class="record-date">${this._escape(r.date)}</span>
+                      <span class="record-badge ${isMilestone ? 'badge-milestone' : ''}">${isMilestone ? '주요' : '수련'}</span>
+                    </div>
+                    <div class="record-body">${this._escape(r.text)}</div>
+                  </article>
+                `;
+              })
+              .join('')
+          : '<p class="destiny-desc">보존된 세부 기록이 없습니다.</p>';
+
+        selectedArchiveDetailHtml = `
+          <div class="info-box archive-detail-box">
+            <div class="record-header-row">
+              <span class="section-label">${this._escape(selectedArchive.name)} · 생애 기록 열람</span>
+              <div class="record-filter-group">
+                <button class="record-filter-btn archive-mode-btn ${this.archiveViewMode === 'all' ? 'active' : ''}" data-archive-mode="all" type="button">
+                  전체 (${fullList.length}건)
+                </button>
+                <button class="record-filter-btn archive-mode-btn ${this.archiveViewMode === 'highlights' ? 'active' : ''}" data-archive-mode="highlights" type="button">
+                  주요 요약 (${highlights.length}건)
+                </button>
+              </div>
+            </div>
+            ${
+              !hasFull
+                ? '<div class="panel-subtitle">구버전 아카이브 항목으로 주요 행적 요약만 보관되어 있습니다.</div>'
+                : ''
+            }
+            <div id="archive-detail-scroll" class="record-scroll-area archive-detail-scroll">
+              <div class="record-list">${detailEntriesHtml}</div>
+            </div>
+          </div>
+        `;
+      }
 
       this.el.panelContent.innerHTML = `
         <div class="panel-header">
@@ -1210,11 +1285,33 @@
             <div class="record-list">${archiveHtml}</div>
           </div>
         </div>
+
+        ${selectedArchiveDetailHtml}
       `;
 
-      this.el.panelContent.querySelectorAll('.record-filter-btn').forEach((btn) => {
+      this.el.panelContent.querySelectorAll('.record-filter-btn[data-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.recordFilter = btn.dataset.filter === 'milestone' ? 'milestone' : 'all';
+          this._renderRecordsTab(ch);
+        });
+      });
+
+      this.el.panelContent.querySelectorAll('.btn-view-archive').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.archiveKey;
+          if (this.selectedArchiveKey === key) {
+            this.selectedArchiveKey = null;
+          } else {
+            this.selectedArchiveKey = key;
+            this.archiveViewMode = 'all';
+          }
+          this._renderRecordsTab(ch);
+        });
+      });
+
+      this.el.panelContent.querySelectorAll('.archive-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.archiveViewMode = btn.dataset.archiveMode === 'highlights' ? 'highlights' : 'all';
           this._renderRecordsTab(ch);
         });
       });

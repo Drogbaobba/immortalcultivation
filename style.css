@@ -1030,6 +1030,33 @@ button:active {
   color: var(--text-sub);
 }
 
+.archive-item.selected {
+  border-color: rgba(212, 168, 83, 0.7);
+  border-left-color: var(--accent-gold);
+  background: rgba(212, 168, 83, 0.08);
+}
+
+.archive-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.archive-item-footer .record-submeta {
+  margin-top: 0;
+}
+
+.archive-detail-box {
+  border-color: rgba(95, 211, 188, 0.45);
+}
+
+.archive-detail-scroll {
+  max-height: 260px;
+}
+
 .qi-ready-tag {
   display: inline-block;
   margin-left: 5px;

@@ -46,7 +46,8 @@
         breakthroughCount: tp.breakthroughCount || 0,
         realmBreakthroughCount: tp.realmBreakthroughCount || 0,
         recordCount: character.records.length,
-        highlights: character.records.filter((r) => r.type === 'milestone').slice(0, 6)
+        highlights: character.records.filter((r) => r.type === 'milestone').slice(0, 6),
+        records: character.records.map((r) => ({ ...r }))
       };
     }
 
