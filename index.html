@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>선도록 (仙道錄) — Immortal Cultivation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 상단 HUD -->
+    <header id="top-hud" class="top-hud hidden" aria-label="캐릭터 상태 바">
+      <div class="hud-group hud-identity">
+        <span class="seal-mark" aria-hidden="true">道</span>
+        <div class="hud-name-block">
+          <span id="hud-name" class="hud-name">-</span>
+          <span id="hud-realm" class="hud-realm-badge">범인 1성</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-metrics">
+        <div class="hud-metric" title="현재 나이 및 최대 수명">
+          <span class="hud-label">수명</span>
+          <span id="hud-age-life" class="hud-value">16 / 80세</span>
+        </div>
+        <div class="hud-metric" title="보유 영석">
+          <span class="hud-label">영석</span>
+          <span id="hud-stones" class="hud-value accent-gold">10</span>
+        </div>
+        <div class="hud-metric" title="게임 내부 선력 시간">
+          <span class="hud-label">시간</span>
+          <span id="hud-date" class="hud-value accent-jade">선력 1년 1월 1일</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-actions">
+        <div class="time-controls" aria-label="자동 시간 제어">
+          <button id="btn-toggle-auto" class="btn-ink btn-sm" type="button" title="자동 시간 진행 시작 또는 정지">▶ 자동</button>
+          <button id="btn-time-speed" class="btn-ink btn-sm" type="button" title="자동 진행 배속 전환">1배속</button>
+        </div>
+        <button id="btn-quick-save" class="btn-ink btn-sm" type="button" title="현재 상태를 브라우저에 저장">저장</button>
+      </div>
+    </header>
+
+    <!-- 중앙 메인 콘텐츠 영역 -->
+    <main class="main-stage">
+      <!-- 2D 픽셀 아트 선협 캔버스 뷰포트 -->
+      <section class="scene-viewport" aria-label="선협 수련 장면">
+        <canvas id="game-canvas" width="320" height="180"></canvas>
+
+        <!-- 장소 및 상태 오버레이 (플레이 중 표시) -->
+        <div id="scene-overlay" class="scene-overlay hidden">
+          <div class="location-banner">
+            <span class="location-dot" aria-hidden="true"></span>
+            <span id="scene-location">청운산 초가집 · 수련처</span>
+            <span id="scene-auto-pill" class="auto-pill hidden">자동 수련 중</span>
+          </div>
+
+          <div class="vital-bars-dock">
+            <div class="vital-row">
+              <span class="vital-tag tag-qi">영기</span>
+              <div class="vital-track">
+                <div id="bar-qi" class="vital-fill fill-qi" style="width: 0%"></div>
+              </div>
+              <span id="val-qi" class="vital-num">0 / 100</span>
+            </div>
+            <div class="vital-mini-grid">
+              <div class="vital-row">
+                <span class="vital-tag tag-hp">HP</span>
+                <div class="vital-track">
+                  <div id="bar-hp" class="vital-fill fill-hp" style="width: 100%"></div>
+                </div>
+                <span id="val-hp" class="vital-num">100/100</span>
+              </div>
+              <div class="vital-row">
+                <span class="vital-tag tag-mp">MP</span>
+                <div class="vital-track">
+                  <div id="bar-mp" class="vital-fill fill-mp" style="width: 100%"></div>
+                </div>
+                <span id="val-mp" class="vital-num">50/50</span>
+              </div>
+              <div class="vital-row">
+                <span class="vital-tag tag-sp">SP</span>
+                <div class="vital-track">
+                  <div id="bar-sp" class="vital-fill fill-sp" style="width: 100%"></div>
+                </div>
+                <span id="val-sp" class="vital-num">80/80</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 타이틀 화면 오버레이 -->
+        <div id="title-overlay" class="modal-backdrop">
+          <div class="scroll-card title-card">
+            <div class="title-seal">仙道錄</div>
+            <h1 class="game-title">선도록</h1>
+            <p class="game-subtitle">Immortal Cultivation · 동양 선협 수련 시뮬레이션</p>
+            <p class="game-lore">
+              평범한 필멸의 몸으로 태어나 영기를 깨우고,<br />
+              수련과 기연 끝에 천하제일과 승천의 길에 이르라.
+            </p>
+            <div class="title-buttons">
+              <button id="btn-start-new" class="btn-gold btn-lg" type="button">새 수행 시작</button>
+              <button id="btn-continue" class="btn-jade btn-lg hidden" type="button">이어서 수련하기</button>
+            </div>
+            <p id="title-save-info" class="save-preview-text hidden"></p>
+            <div class="version-footnote">VERSION 0.1 · 수련 기반 완성판</div>
+          </div>
+        </div>
+
+        <!-- 캐릭터 생성 오버레이 -->
+        <div id="creation-overlay" class="modal-backdrop hidden">
+          <div class="scroll-card creation-card" role="dialog" aria-labelledby="creation-title">
+            <div class="card-header">
+              <div>
+                <span class="eyebrow">입문 의식 · 天命點指</span>
+                <h2 id="creation-title" class="card-title">수행자 생성</h2>
+              </div>
+              <button id="btn-back-title" class="btn-ink btn-sm" type="button">돌아가기</button>
+            </div>
+
+            <div class="creation-body">
+              <!-- 좌측: 이름 / 영근 / 천부 -->
+              <div class="creation-col">
+                <div class="field-block">
+                  <label for="input-char-name" class="field-label">도호 (이름)</label>
+                  <div class="name-input-row">
+                    <input
+                      id="input-char-name"
+                      class="ink-input"
+                      type="text"
+                      maxlength="12"
+                      placeholder="도호를 입력하세요"
+                      autocomplete="off"
+                    />
+                    <button id="btn-random-name" class="btn-ink" type="button">무작위</button>
+                  </div>
+                </div>
+
+                <div class="destiny-card" id="create-root-card">
+                  <div class="destiny-card-head">
+                    <span class="destiny-label">선천 영근 (靈根)</span>
+                    <span id="create-root-grade" class="grade-pill">하품</span>
+                  </div>
+                  <div class="destiny-main-row">
+                    <strong id="create-root-name" class="destiny-name">목영근</strong>
+                    <span id="create-root-hanja" class="destiny-hanja">木靈根</span>
+                  </div>
+                  <p id="create-root-desc" class="destiny-desc"></p>
+                  <div class="destiny-meta-row">
+                    <span>수련 효율 배율</span>
+                    <strong id="create-efficiency" class="accent-jade">×1.00</strong>
+                  </div>
+                </div>
+
+                <div class="destiny-card" id="create-talent-card">
+                  <div class="destiny-card-head">
+                    <span class="destiny-label">선천 천부 (天賦)</span>
+                    <span id="create-talent-hanja" class="destiny-hanja">天生悟性</span>
+                  </div>
+                  <div class="destiny-main-row">
+                    <strong id="create-talent-name" class="destiny-name">천생 오성</strong>
+                  </div>
+                  <p id="create-talent-desc" class="destiny-desc"></p>
+                  <div id="create-talent-effect" class="effect-highlight"></div>
+                </div>
+              </div>
+
+              <!-- 우측: 기본 능력치 & 초기 상태 -->
+              <div class="creation-col">
+                <div class="stats-panel-box">
+                  <div class="box-title-row">
+                    <span class="destiny-label">선천 자질 (8대 능력치)</span>
+                    <span class="destiny-hanja">범인 1성</span>
+                  </div>
+                  <div id="create-stats-grid" class="stats-grid"></div>
+                </div>
+
+                <div class="summary-strip">
+                  <div class="summary-item">
+                    <span class="summary-label">기혈 (HP)</span>
+                    <strong id="create-hp" class="summary-val">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">진기 (MP)</span>
+                    <strong id="create-mp" class="summary-val">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">체력 (SP)</span>
+                    <strong id="create-sp" class="summary-val">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">나이/수명</span>
+                    <strong id="create-lifespan" class="summary-val">16/80세</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">초기 영석</span>
+                    <strong id="create-stones" class="summary-val accent-gold">10</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="creation-footer">
+              <button id="btn-reroll" class="btn-ink btn-md" type="button">천명 다시 점지</button>
+              <button id="btn-confirm-create" class="btn-gold btn-md" type="button">선도 입문 (수행 시작)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 영구 사망 (좌화) 오버레이 -->
+        <div id="death-overlay" class="modal-backdrop hidden">
+          <div class="scroll-card death-card" role="dialog" aria-labelledby="death-title">
+            <div class="death-seal">坐化 · 永眠</div>
+            <h2 id="death-title" class="death-title">선도의 여정이 막을 내렸습니다</h2>
+            <p id="death-subtitle" class="death-subtitle"></p>
+            <div id="death-summary-body" class="death-summary-body"></div>
+            <p class="death-footnote">
+              영면한 수행자는 다시 이어할 수 없으나, 그 일생의 발자취는 선도록에 영구히 보존됩니다.
+            </p>
+            <div class="death-actions">
+              <button id="btn-reincarnate" class="btn-gold btn-lg" type="button">새로운 수행자로 환생</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측(모바일: 하단) 상세 정보 패널 -->
+      <aside id="side-panel" class="side-panel hidden" aria-label="메뉴 상세 패널">
+        <div id="panel-content" class="panel-content"></div>
+      </aside>
+    </main>
+
+    <!-- 하단 주요 메뉴 바 -->
+    <nav id="bottom-nav" class="bottom-nav hidden" aria-label="주요 메뉴">
+      <button class="nav-btn active" data-tab="character" type="button">
+        <span class="nav-hanja">人</span>
+        <span class="nav-text">캐릭터</span>
+      </button>
+      <button class="nav-btn" data-tab="cultivation" type="button">
+        <span class="nav-hanja">修</span>
+        <span class="nav-text">수련</span>
+      </button>
+      <button class="nav-btn" data-tab="combat" type="button">
+        <span class="nav-hanja">戰</span>
+        <span class="nav-text">전투</span>
+      </button>
+      <button class="nav-btn" data-tab="exploration" type="button">
+        <span class="nav-hanja">探</span>
+        <span class="nav-text">탐험</span>
+      </button>
+      <button class="nav-btn" data-tab="inventory" type="button">
+        <span class="nav-hanja">囊</span>
+        <span class="nav-text">소지품</span>
+      </button>
+      <button class="nav-btn" data-tab="records" type="button">
+        <span class="nav-hanja">錄</span>
+        <span class="nav-text">기록</span>
+      </button>
+    </nav>
+
+    <!-- 토스트 알림 -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- JSON 백업 파일 복구용 숨김 입력 -->
+    <input id="input-import-file" type="file" accept=".json,application/json" class="hidden" />
+  </div>
+
+  <!-- 데이터 (로컬 file:// 직접 실행 폴백 포함) -->
+  <script src="data/localData.js"></script>
+
+  <!-- 코어 시스템 -->
+  <script src="js/core/EventManager.js"></script>
+  <script src="js/core/DataLoader.js"></script>
+  <script src="js/core/TimeManager.js"></script>
+  <script src="js/core/SaveManager.js"></script>
+
+  <!-- 캐릭터 & 기록 & 수련 시스템 -->
+  <script src="js/character/Character.js"></script>
+  <script src="js/character/CharacterGenerator.js"></script>
+  <script src="js/systems/LifeRecordManager.js"></script>
+  <script src="js/cultivation/MeditationManager.js"></script>
+  <script src="js/cultivation/CultivationManager.js"></script>
+  <script src="js/cultivation/BreakthroughManager.js"></script>
+  <script src="js/core/GameManager.js"></script>
+
+  <!-- UI 및 2D 픽셀 렌더러 -->
+  <script src="js/ui/PixelRenderer.js"></script>
+  <script src="js/ui/UIManager.js"></script>
+
+  <!-- 게임 진입점 -->
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

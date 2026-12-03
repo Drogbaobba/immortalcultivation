@@ -1,0 +1,315 @@
+{
+  "maxStar": 9,
+  "realms": [
+    {
+      "id": "mortal",
+      "index": 0,
+      "name": "범인",
+      "hanja": "凡人",
+      "description": "아직 영기의 문턱에 다다르지 못한 평범한 인간. 심신을 가다듬고 첫 기감을 열어 선도의 길에 입문해야 한다.",
+      "baseQiPerStar": 100,
+      "starQiScale": 1.25,
+      "lifespanBonus": 0,
+      "statBonusOnEnter": {
+        "strength": 0,
+        "constitution": 0,
+        "spirit": 0,
+        "qiPower": 0,
+        "divineSense": 0,
+        "comprehension": 0,
+        "fortune": 0,
+        "mindset": 0
+      },
+      "statBonusPerStar": {
+        "strength": 1,
+        "constitution": 1,
+        "spirit": 1,
+        "qiPower": 1,
+        "divineSense": 0,
+        "comprehension": 0,
+        "fortune": 0,
+        "mindset": 1
+      },
+      "auraTier": 0
+    },
+    {
+      "id": "qi_refining",
+      "index": 1,
+      "name": "연기기",
+      "hanja": "煉氣期",
+      "description": "천지의 영기를 체내 단전으로 끌어들여 진기로 정련하는 수련의 첫 관문.",
+      "baseQiPerStar": 350,
+      "starQiScale": 1.3,
+      "lifespanBonus": 40,
+      "statBonusOnEnter": {
+        "strength": 3,
+        "constitution": 4,
+        "spirit": 5,
+        "qiPower": 8,
+        "divineSense": 4,
+        "comprehension": 1,
+        "fortune": 0,
+        "mindset": 2
+      },
+      "statBonusPerStar": {
+        "strength": 1,
+        "constitution": 2,
+        "spirit": 2,
+        "qiPower": 3,
+        "divineSense": 1,
+        "comprehension": 0,
+        "fortune": 0,
+        "mindset": 1
+      },
+      "auraTier": 1
+    },
+    {
+      "id": "foundation",
+      "index": 2,
+      "name": "축기기",
+      "hanja": "築基期",
+      "description": "기체 상태의 진기를 액화시켜 견고한 도기(道基)를 다지는 경지. 비로소 진정한 수선자로 인정받는다.",
+      "baseQiPerStar": 1400,
+      "starQiScale": 1.32,
+      "lifespanBonus": 80,
+      "statBonusOnEnter": {
+        "strength": 8,
+        "constitution": 10,
+        "spirit": 12,
+        "qiPower": 18,
+        "divineSense": 10,
+        "comprehension": 3,
+        "fortune": 1,
+        "mindset": 5
+      },
+      "statBonusPerStar": {
+        "strength": 2,
+        "constitution": 3,
+        "spirit": 3,
+        "qiPower": 6,
+        "divineSense": 3,
+        "comprehension": 1,
+        "fortune": 0,
+        "mindset": 1
+      },
+      "auraTier": 2
+    },
+    {
+      "id": "golden_core",
+      "index": 3,
+      "name": "결단기",
+      "hanja": "結丹期",
+      "description": "단전에 영롱한 금단(金丹)을 응축하여 하늘을 가르고 산을 부수는 위력을 품는 경지.",
+      "baseQiPerStar": 6000,
+      "starQiScale": 1.35,
+      "lifespanBonus": 150,
+      "statBonusOnEnter": {
+        "strength": 18,
+        "constitution": 22,
+        "spirit": 25,
+        "qiPower": 40,
+        "divineSense": 22,
+        "comprehension": 6,
+        "fortune": 2,
+        "mindset": 10
+      },
+      "statBonusPerStar": {
+        "strength": 4,
+        "constitution": 5,
+        "spirit": 6,
+        "qiPower": 12,
+        "divineSense": 6,
+        "comprehension": 1,
+        "fortune": 0,
+        "mindset": 2
+      },
+      "auraTier": 3
+    },
+    {
+      "id": "nascent_soul",
+      "index": 4,
+      "name": "원영기",
+      "hanja": "元嬰期",
+      "description": "금단이 깨어지고 순수한 영혼의 화신인 원영(元嬰)이 잉태되어 육신이 멸해도 혼백이 존속한다.",
+      "baseQiPerStar": 25000,
+      "starQiScale": 1.38,
+      "lifespanBonus": 300,
+      "statBonusOnEnter": {
+        "strength": 35,
+        "constitution": 45,
+        "spirit": 55,
+        "qiPower": 85,
+        "divineSense": 50,
+        "comprehension": 12,
+        "fortune": 3,
+        "mindset": 18
+      },
+      "statBonusPerStar": {
+        "strength": 8,
+        "constitution": 10,
+        "spirit": 12,
+        "qiPower": 22,
+        "divineSense": 12,
+        "comprehension": 2,
+        "fortune": 1,
+        "mindset": 4
+      },
+      "auraTier": 4
+    },
+    {
+      "id": "spirit_transformation",
+      "index": 5,
+      "name": "화신기",
+      "hanja": "化神期",
+      "description": "원영이 천지의 법칙과 교감하여 신혼(神魂)으로 승화하고, 일념으로 풍운을 부르는 경지.",
+      "baseQiPerStar": 110000,
+      "starQiScale": 1.4,
+      "lifespanBonus": 500,
+      "statBonusOnEnter": {
+        "strength": 70,
+        "constitution": 85,
+        "spirit": 110,
+        "qiPower": 170,
+        "divineSense": 100,
+        "comprehension": 22,
+        "fortune": 5,
+        "mindset": 32
+      },
+      "statBonusPerStar": {
+        "strength": 15,
+        "constitution": 18,
+        "spirit": 24,
+        "qiPower": 42,
+        "divineSense": 24,
+        "comprehension": 4,
+        "fortune": 1,
+        "mindset": 6
+      },
+      "auraTier": 5
+    },
+    {
+      "id": "void_refining",
+      "index": 6,
+      "name": "연허기",
+      "hanja": "煉虛期",
+      "description": "허공의 법칙을 단련하고 공간의 결을 읽으며 육신과 영혼이 대도에 녹아드는 경지.",
+      "baseQiPerStar": 480000,
+      "starQiScale": 1.42,
+      "lifespanBonus": 800,
+      "statBonusOnEnter": {
+        "strength": 140,
+        "constitution": 170,
+        "spirit": 220,
+        "qiPower": 340,
+        "divineSense": 200,
+        "comprehension": 40,
+        "fortune": 8,
+        "mindset": 55
+      },
+      "statBonusPerStar": {
+        "strength": 28,
+        "constitution": 34,
+        "spirit": 45,
+        "qiPower": 80,
+        "divineSense": 45,
+        "comprehension": 8,
+        "fortune": 2,
+        "mindset": 10
+      },
+      "auraTier": 6
+    },
+    {
+      "id": "body_integration",
+      "index": 7,
+      "name": "합체기",
+      "hanja": "合體期",
+      "description": "원신과 육신, 천지의 도가 완전히 하나로 합일되어 불괴에 가까운 위용을 얻는 경지.",
+      "baseQiPerStar": 2100000,
+      "starQiScale": 1.45,
+      "lifespanBonus": 1200,
+      "statBonusOnEnter": {
+        "strength": 280,
+        "constitution": 340,
+        "spirit": 440,
+        "qiPower": 680,
+        "divineSense": 400,
+        "comprehension": 75,
+        "fortune": 12,
+        "mindset": 95
+      },
+      "statBonusPerStar": {
+        "strength": 55,
+        "constitution": 68,
+        "spirit": 90,
+        "qiPower": 160,
+        "divineSense": 90,
+        "comprehension": 14,
+        "fortune": 2,
+        "mindset": 18
+      },
+      "auraTier": 7
+    },
+    {
+      "id": "mahayana",
+      "index": 8,
+      "name": "대승기",
+      "hanja": "大乘期",
+      "description": "인간계 수련의 정점. 온 세상의 영기가 그 발걸음을 따르며 승천의 기운을 감응한다.",
+      "baseQiPerStar": 9500000,
+      "starQiScale": 1.48,
+      "lifespanBonus": 2000,
+      "statBonusOnEnter": {
+        "strength": 560,
+        "constitution": 680,
+        "spirit": 880,
+        "qiPower": 1360,
+        "divineSense": 800,
+        "comprehension": 140,
+        "fortune": 20,
+        "mindset": 160
+      },
+      "statBonusPerStar": {
+        "strength": 110,
+        "constitution": 135,
+        "spirit": 180,
+        "qiPower": 320,
+        "divineSense": 180,
+        "comprehension": 25,
+        "fortune": 4,
+        "mindset": 30
+      },
+      "auraTier": 8
+    },
+    {
+      "id": "tribulation",
+      "index": 9,
+      "name": "도겁기",
+      "hanja": "渡劫期",
+      "description": "구천의 천겁을 견뎌내고 필멸의 굴레를 끊어 신선의 경지로 비상하기 직전의 마지막 경지.",
+      "baseQiPerStar": 45000000,
+      "starQiScale": 1.5,
+      "lifespanBonus": 5000,
+      "statBonusOnEnter": {
+        "strength": 1200,
+        "constitution": 1450,
+        "spirit": 1850,
+        "qiPower": 2900,
+        "divineSense": 1700,
+        "comprehension": 280,
+        "fortune": 35,
+        "mindset": 300
+      },
+      "statBonusPerStar": {
+        "strength": 240,
+        "constitution": 290,
+        "spirit": 370,
+        "qiPower": 650,
+        "divineSense": 360,
+        "comprehension": 50,
+        "fortune": 8,
+        "mindset": 60
+      },
+      "auraTier": 9
+    }
+  ]
+}

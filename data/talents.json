@@ -1,0 +1,94 @@
+{
+  "talents": [
+    {
+      "id": "sword_genius",
+      "name": "검도 천재",
+      "hanja": "劍道天才",
+      "weight": 20,
+      "color": "#f0c969",
+      "description": "검의 이치를 본능적으로 꿰뚫어 본다. 무공 수련과 육체 단련에서 남다른 두각을 나타낸다.",
+      "effectsText": "근력 +3, 신식 +2, 무공·육체 수련 효율 +25%",
+      "statBonus": {
+        "strength": 3,
+        "divineSense": 2
+      },
+      "lifespanBonus": 0,
+      "startingStonesBonus": 0,
+      "modifiers": {
+        "bodyTrainingRate": 1.25,
+        "martialRate": 1.25
+      }
+    },
+    {
+      "id": "innate_comprehension",
+      "name": "천생 오성",
+      "hanja": "天生悟性",
+      "weight": 20,
+      "color": "#7ae5d5",
+      "description": "천지의 이치를 깨닫는 총명함을 타고났다. 좌선과 오도에서 막힘이 적다.",
+      "effectsText": "오성 +4, 정신력 +2, 좌선 영기 흡수 효율 +20%",
+      "statBonus": {
+        "comprehension": 4,
+        "spirit": 2
+      },
+      "lifespanBonus": 0,
+      "startingStonesBonus": 0,
+      "modifiers": {
+        "meditationRate": 1.2
+      }
+    },
+    {
+      "id": "indomitable_will",
+      "name": "불굴의 의지",
+      "hanja": "不屈意志",
+      "weight": 20,
+      "color": "#e57373",
+      "description": "어떠한 심마와 역경에도 꺾이지 않는 강철 같은 도심을 지녔다.",
+      "effectsText": "체질 +3, 심경 +4, 경지 돌파 성공률 +10%",
+      "statBonus": {
+        "constitution": 3,
+        "mindset": 4
+      },
+      "lifespanBonus": 0,
+      "startingStonesBonus": 0,
+      "modifiers": {
+        "breakthroughBonus": 0.1
+      }
+    },
+    {
+      "id": "longevity_body",
+      "name": "장수 체질",
+      "hanja": "長壽體質",
+      "weight": 20,
+      "color": "#81c784",
+      "description": "선천적으로 기혈이 충만하여 남들보다 긴 세월을 누리며 수련할 수 있다.",
+      "effectsText": "체질 +3, 초기 수명 +30년, 육체 단련 효율 +15%",
+      "statBonus": {
+        "constitution": 3
+      },
+      "lifespanBonus": 30,
+      "startingStonesBonus": 0,
+      "modifiers": {
+        "bodyTrainingRate": 1.15
+      }
+    },
+    {
+      "id": "fortunate_destiny",
+      "name": "기연 체질",
+      "hanja": "機緣體質",
+      "weight": 20,
+      "color": "#ce93d8",
+      "description": "하늘의 복록을 품고 태어나 뜻밖의 영약과 보물을 자주 마주한다.",
+      "effectsText": "기연 +5, 심경 +1, 초기 영석 +20",
+      "statBonus": {
+        "fortune": 5,
+        "mindset": 1
+      },
+      "lifespanBonus": 0,
+      "startingStonesBonus": 20,
+      "modifiers": {
+        "fortuneEventBonus": 1.25
+      }
+    }
+  ]
+}

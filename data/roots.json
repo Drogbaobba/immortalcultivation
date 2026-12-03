@@ -1,0 +1,126 @@
+{
+  "elements": [
+    {
+      "id": "metal",
+      "name": "금영근",
+      "hanja": "金靈根",
+      "shortLabel": "금(金)",
+      "description": "예리하고 강인한 쇠의 기운. 검기와 공격 무공에 뛰어난 친화력을 보인다.",
+      "color": "#e6c25b",
+      "auraColor": "#f7df8a",
+      "statBonus": {
+        "strength": 3,
+        "divineSense": 2
+      }
+    },
+    {
+      "id": "wood",
+      "name": "목영근",
+      "hanja": "木靈根",
+      "shortLabel": "목(木)",
+      "description": "생명력이 넘치는 초목의 기운. 회복과 연단, 장수에 유리한 자질을 지닌다.",
+      "color": "#52b788",
+      "auraColor": "#8ae0b3",
+      "statBonus": {
+        "constitution": 3,
+        "mindset": 2
+      }
+    },
+    {
+      "id": "water",
+      "name": "수영근",
+      "hanja": "水靈根",
+      "shortLabel": "수(水)",
+      "description": "유연하고 깊은 물의 기운. 영력 순환이 매끄럽고 정신과 심경이 맑다.",
+      "color": "#4ea8de",
+      "auraColor": "#8ad4ff",
+      "statBonus": {
+        "spirit": 3,
+        "qiPower": 2
+      }
+    },
+    {
+      "id": "fire",
+      "name": "화영근",
+      "hanja": "火靈根",
+      "shortLabel": "화(火)",
+      "description": "맹렬하고 뜨거운 불의 기운. 폭발적인 영력과 연단 화후 제어에 강점을 보인다.",
+      "color": "#e05a47",
+      "auraColor": "#ff927d",
+      "statBonus": {
+        "qiPower": 3,
+        "strength": 2
+      }
+    },
+    {
+      "id": "earth",
+      "name": "토영근",
+      "hanja": "土靈根",
+      "shortLabel": "토(土)",
+      "description": "두텁고 흔들리지 않는 대지의 기운. 강건한 체질과 안정적인 수련 기반을 이룬다.",
+      "color": "#c9965b",
+      "auraColor": "#e7be89",
+      "statBonus": {
+        "constitution": 3,
+        "strength": 2
+      }
+    }
+  ],
+  "grades": [
+    {
+      "id": "low",
+      "name": "하품",
+      "hanja": "下品",
+      "weight": 45,
+      "cultivationMultiplier": 1.0,
+      "breakthroughBonus": 0,
+      "statMultiplier": 1.0,
+      "color": "#9aa5b1",
+      "description": "영기 흡수가 더디나 꾸준한 노력과 기연으로 극복할 수 있다."
+    },
+    {
+      "id": "mid",
+      "name": "중품",
+      "hanja": "中品",
+      "weight": 30,
+      "cultivationMultiplier": 1.25,
+      "breakthroughBonus": 0.04,
+      "statMultiplier": 1.08,
+      "color": "#63c785",
+      "description": "문파의 외문 제자로 손색없는 준수한 영근."
+    },
+    {
+      "id": "high",
+      "name": "상품",
+      "hanja": "上品",
+      "weight": 15,
+      "cultivationMultiplier": 1.6,
+      "breakthroughBonus": 0.08,
+      "statMultiplier": 1.18,
+      "color": "#58a6ff",
+      "description": "내문 핵심 제자로 발탁될 만한 뛰어난 선도 자질."
+    },
+    {
+      "id": "heaven",
+      "name": "천품",
+      "hanja": "天品",
+      "weight": 7.5,
+      "cultivationMultiplier": 2.1,
+      "breakthroughBonus": 0.14,
+      "statMultiplier": 1.32,
+      "color": "#c084fc",
+      "description": "백 년에 한 번 나올까 말까 한 하늘이 내린 영근."
+    },
+    {
+      "id": "immortal",
+      "name": "선품",
+      "hanja": "仙品",
+      "weight": 2.5,
+      "cultivationMultiplier": 3.0,
+      "breakthroughBonus": 0.22,
+      "statMultiplier": 1.5,
+      "color": "#ffd166",
+      "description": "선계의 기운을 타고난 전설적인 영근. 영기가 스스로 모여든다."
+    }
+  ]
+}
