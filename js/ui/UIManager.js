@@ -19,6 +19,8 @@
     constructor(gameManager, pixelRenderer) {
       this.gm = gameManager;
       this.renderer = pixelRenderer;
+      this.recordFilter = 'all'; // 'all' | 'milestone'
+      this._lastRenderedTab = null;
       this.el = this._cacheElements();
       this._bindStaticEvents();
       this._bindGameEvents();
@@ -342,7 +344,9 @@
 
       // Scene overlay
       this.el.sceneLocation.textContent = ch.location;
-      this._setBar(this.el.barQi, this.el.valQi, ch.qi, reqQi);
+      const qiInfo = this._getQiDisplay(ch, reqQi);
+      this.el.barQi.style.width = `${qiInfo.pct}%`;
+      this.el.valQi.textContent = qiInfo.barText;
       this._setBar(this.el.barHp, this.el.valHp, ch.hp, ch.maxHp);
       this._setBar(this.el.barMp, this.el.valMp, ch.mp, ch.maxMp);
       this._setBar(this.el.barSp, this.el.valSp, ch.sp, ch.maxSp);
@@ -390,6 +394,25 @@
       `;
     }
 
+    _getQiDisplay(ch, reqQi) {
+      const current = Math.floor(ch.qi);
+      const required = Math.max(1, Math.floor(reqQi));
+      const ready = current >= required;
+      const overflow = Math.max(0, current - required);
+      const pct = ready ? 100 : Math.min(99, Math.floor((current / required) * 100));
+      const shown = ready ? required : current;
+      const overflowText = overflow > 0 ? ` (+${overflow.toLocaleString()})` : '';
+      return {
+        current,
+        required,
+        ready,
+        overflow,
+        pct,
+        barText: `${shown.toLocaleString()} / ${required.toLocaleString()}${overflowText}`,
+        detailText: `${shown.toLocaleString()} / ${required.toLocaleString()}${overflowText}`
+      };
+    }
+
     _setBar(barEl, textEl, current, max) {
       const pct = max > 0 ? Math.min(100, Math.max(0, (current / max) * 100)) : 0;
       barEl.style.width = `${pct.toFixed(1)}%`;
@@ -405,6 +428,13 @@
     _renderSidePanel(tab) {
       const ch = this.gm.character;
       if (!ch) return;
+
+      const sameTab = this._lastRenderedTab === tab;
+      const prevPanelScroll = sameTab ? this.el.panelContent.scrollTop : 0;
+      const prevCurrentRecEl = sameTab ? document.getElementById('current-records-scroll') : null;
+      const prevArchiveRecEl = sameTab ? document.getElementById('archive-records-scroll') : null;
+      const prevCurrentScroll = prevCurrentRecEl ? prevCurrentRecEl.scrollTop : 0;
+      const prevArchiveScroll = prevArchiveRecEl ? prevArchiveRecEl.scrollTop : 0;
 
       switch (tab) {
         case 'character':
@@ -443,6 +473,18 @@
         default:
           this._renderCharacterTab(ch);
       }
+
+      this._lastRenderedTab = tab;
+
+      if (sameTab) {
+        this.el.panelContent.scrollTop = prevPanelScroll;
+        const nextCurrentRecEl = document.getElementById('current-records-scroll');
+        const nextArchiveRecEl = document.getElementById('archive-records-scroll');
+        if (nextCurrentRecEl) nextCurrentRecEl.scrollTop = prevCurrentScroll;
+        if (nextArchiveRecEl) nextArchiveRecEl.scrollTop = prevArchiveScroll;
+      } else {
+        this.el.panelContent.scrollTop = 0;
+      }
     }
 
     _renderCultivationTab(ch) {
@@ -457,9 +499,10 @@
 
       const bodyProgress = this.gm.cultivation.getBodyProgressInfo(ch);
       const bodyEst = this.gm.cultivation.estimateBodyGain(ch, days);
-      const strPct = Math.min(100, Math.round((bodyProgress.strengthExp / bodyProgress.strengthNeed) * 100));
-      const conPct = Math.min(100, Math.round((bodyProgress.constitutionExp / bodyProgress.constitutionNeed) * 100));
-      const qiPct = bt.requiredQi > 0 ? Math.min(100, Math.round((bt.currentQi / bt.requiredQi) * 100)) : 100;
+      const strPct = Math.min(100, Math.floor((bodyProgress.strengthExp / bodyProgress.strengthNeed) * 100));
+      const conPct = Math.min(100, Math.floor((bodyProgress.constitutionExp / bodyProgress.constitutionNeed) * 100));
+      const qiInfo = this._getQiDisplay(ch, bt.requiredQi);
+      const qiPct = bt.qiPercent;
 
       const bonusChips = [];
       if (bt.lifespanGain > 0) {
@@ -512,12 +555,12 @@
         <div class="info-box gold-frame">
           <div class="box-title-row">
             <span class="section-label">경지 및 돌파</span>
-            <span class="destiny-hanja">${this._escape(realmInfo.hanja)} ${ch.realmStar}성</span>
+            <span class="destiny-hanja">${this._escape(realmInfo.hanja)} · ${ch.realmStar}성</span>
           </div>
           <div class="exp-row">
             <div class="exp-row-head">
-              <span>영기 축적 (${qiPct}%)</span>
-              <strong class="accent-jade">${bt.currentQi.toLocaleString()} / ${bt.requiredQi.toLocaleString()}</strong>
+              <span>영기 축적 (${qiPct}%)${bt.canAttempt ? '<span class="qi-ready-tag">돌파 가능</span>' : ''}</span>
+              <strong class="accent-jade">${this._escape(qiInfo.detailText)}</strong>
             </div>
             <div class="vital-track">
               <div class="vital-fill fill-qi" style="width: ${qiPct}%"></div>
@@ -679,6 +722,7 @@
       const rootInfo = ch.getRootInfo(this.gm.dataLoader);
       const talent = ch.getTalentInfo(this.gm.dataLoader);
       const reqQi = ch.getRequiredQi(this.gm.dataLoader);
+      const qiInfo = this._getQiDisplay(ch, reqQi);
       const eff = ch.getCultivationEfficiency(this.gm.dataLoader);
 
       const maxStatScale = Math.max(25, ...Object.values(ch.stats));
@@ -694,7 +738,7 @@
           <div class="info-kv-list">
             <div class="info-kv"><span>도호</span><strong>${this._escape(ch.name)}</strong></div>
             <div class="info-kv"><span>현재 경지</span><strong class="accent-gold">${this._escape(realmInfo.label)}</strong></div>
-            <div class="info-kv"><span>영기 진척도</span><strong class="accent-jade">${Math.floor(ch.qi).toLocaleString()} / ${reqQi.toLocaleString()}</strong></div>
+            <div class="info-kv"><span>영기 진척도</span><strong class="accent-jade">${this._escape(qiInfo.detailText)} (${qiInfo.pct}%)${qiInfo.ready ? '<span class="qi-ready-tag">충만</span>' : ''}</strong></div>
             <div class="info-kv"><span>나이 / 수명</span><strong>${ch.ageYears}세 / ${ch.lifespan}세 (잔여 ${ch.getRemainingLifespan()}년)</strong></div>
             <div class="info-kv"><span>보유 영석</span><strong class="accent-gold">${ch.spiritStones.toLocaleString()} 영석</strong></div>
             <div class="info-kv"><span>수련 효율 배율</span><strong class="accent-jade">×${eff.toFixed(2)}</strong></div>
@@ -794,30 +838,44 @@
 
     _renderRecordsTab(ch) {
       const archives = this.gm.getLifeRecords();
-      const currentLogsHtml = ch.records.length
-        ? ch.records
-            .map(
-              (r) => `
-              <div class="record-entry ${r.type === 'milestone' ? 'milestone' : ''}">
-                <span class="record-date">${this._escape(r.date)}</span>
-                <div>${this._escape(r.text)}</div>
-              </div>
-            `
-            )
+      const filteredRecords =
+        this.recordFilter === 'milestone'
+          ? ch.records.filter((r) => r.type === 'milestone')
+          : ch.records;
+
+      const currentLogsHtml = filteredRecords.length
+        ? filteredRecords
+            .map((r) => {
+              const isMilestone = r.type === 'milestone';
+              return `
+              <article class="record-entry ${isMilestone ? 'milestone' : ''}">
+                <div class="record-entry-head">
+                  <span class="record-date">${this._escape(r.date)}</span>
+                  <span class="record-badge ${isMilestone ? 'badge-milestone' : ''}">${isMilestone ? '주요' : '수련'}</span>
+                </div>
+                <div class="record-body">${this._escape(r.text)}</div>
+              </article>
+            `;
+            })
             .join('')
-        : '<p class="destiny-desc">아직 기록된 사건이 없습니다.</p>';
+        : '<p class="destiny-desc">표시할 기록이 없습니다.</p>';
 
       const archiveHtml = archives.length
         ? archives
             .map(
               (a) => `
-              <div class="record-entry">
-                <span class="record-date">${this._escape(a.finalDate || '')} · ${this._escape(a.status || '')}</span>
-                <div><strong>${this._escape(a.name)}</strong> — ${this._escape(a.realmLabel)} (${a.ageYears}/${a.lifespan}세)</div>
-                <div class="panel-subtitle">${this._escape(a.rootLabel)} · ${this._escape(a.talentName)}${
+              <article class="record-entry">
+                <div class="record-entry-head">
+                  <span class="record-date">${this._escape(a.finalDate || '')}</span>
+                  <span class="record-badge">${this._escape(a.status || '기록')}</span>
+                </div>
+                <div class="record-body">
+                  <strong>${this._escape(a.name)}</strong> — <span class="accent-gold">${this._escape(a.realmLabel)}</span> (${a.ageYears}/${a.lifespan}세)
+                </div>
+                <div class="record-submeta">${this._escape(a.rootLabel)} · ${this._escape(a.talentName)}${
                   typeof a.breakthroughCount === 'number' ? ` · 돌파 ${a.breakthroughCount}회` : ''
                 }</div>
-              </div>
+              </article>
             `
             )
             .join('')
@@ -826,19 +884,38 @@
       this.el.panelContent.innerHTML = `
         <div class="panel-header">
           <h2 class="panel-title">인생 기록 (仙道錄)</h2>
-          <span class="panel-subtitle">현생 및 역대 수행자</span>
+          <span class="panel-subtitle">현생 ${ch.records.length}건 · 역대 ${archives.length}명</span>
         </div>
 
         <div class="info-box gold-frame">
-          <span class="section-label">현생 일지 — ${this._escape(ch.name)}</span>
-          <div class="record-list">${currentLogsHtml}</div>
+          <div class="record-header-row">
+            <span class="section-label">현생 일지 — ${this._escape(ch.name)} (${filteredRecords.length}건)</span>
+            <div class="record-filter-group" role="group" aria-label="기록 필터">
+              <button class="record-filter-btn ${this.recordFilter === 'all' ? 'active' : ''}" data-filter="all" type="button">전체</button>
+              <button class="record-filter-btn ${this.recordFilter === 'milestone' ? 'active' : ''}" data-filter="milestone" type="button">주요만</button>
+            </div>
+          </div>
+          <div id="current-records-scroll" class="record-scroll-area">
+            <div class="record-list">${currentLogsHtml}</div>
+          </div>
         </div>
 
         <div class="info-box">
-          <span class="section-label">역대 수행자 기록 (${archives.length})</span>
-          <div class="record-list">${archiveHtml}</div>
+          <div class="record-header-row">
+            <span class="section-label">역대 수행자 기록 (${archives.length}명)</span>
+          </div>
+          <div id="archive-records-scroll" class="record-scroll-area archive-scroll">
+            <div class="record-list">${archiveHtml}</div>
+          </div>
         </div>
       `;
+
+      this.el.panelContent.querySelectorAll('.record-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.recordFilter = btn.dataset.filter === 'milestone' ? 'milestone' : 'all';
+          this._renderRecordsTab(ch);
+        });
+      });
     }
 
     _renderPlannedTab(hanja, title, description, badge) {

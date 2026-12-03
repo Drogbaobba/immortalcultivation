@@ -65,12 +65,24 @@
         successRate = Math.min(0.98, Math.max(0.7, base));
       }
 
+      const currentQi = Math.floor(character.qi);
+      const canAttempt = !isAtMaxRealmCap && currentQi >= requiredQi;
+      const overflowQi = Math.max(0, currentQi - requiredQi);
+      const qiPercent =
+        requiredQi > 0
+          ? currentQi >= requiredQi
+            ? 100
+            : Math.min(99, Math.floor((currentQi / requiredQi) * 100))
+          : 100;
+
       return {
-        canAttempt: !isAtMaxRealmCap && character.qi >= requiredQi,
+        canAttempt,
         isMajorRealm,
         isAtMaxRealmCap,
         requiredQi,
-        currentQi: Math.floor(character.qi),
+        currentQi,
+        overflowQi,
+        qiPercent,
         successRate: Number(successRate.toFixed(3)),
         successPercent: Math.round(successRate * 100),
         nextLabel,
@@ -102,7 +114,7 @@
 
       if (succeeded) {
         if (preview.isMajorRealm) {
-          const overflow = Math.max(0, character.qi - preview.requiredQi);
+          const overflow = Math.max(0, Math.floor(character.qi) - preview.requiredQi);
           character.realmIndex += 1;
           character.realmStar = 1;
           character.qi = Math.round(overflow * 0.3);
@@ -112,7 +124,7 @@
           character.trainingProgress.breakthroughCount += 1;
           character.trainingProgress.realmBreakthroughCount += 1;
         } else {
-          character.qi = Math.max(0, character.qi - preview.requiredQi);
+          character.qi = Math.max(0, Math.floor(character.qi) - preview.requiredQi);
           character.realmStar += 1;
           character.applyStatBonuses(preview.statBonuses);
           character.restoreVitals({

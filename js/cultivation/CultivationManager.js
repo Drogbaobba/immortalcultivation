@@ -95,10 +95,11 @@
       // Subtle passive Qi circulation during physical training (15% of meditation rate)
       const reqQi = character.getRequiredQi(this.dataLoader);
       const maxCap = Math.round(reqQi * 1.15);
-      const passiveQiRaw = this.meditation.getDailyQiRate(character) * 0.15 * duration;
-      const prevQi = character.qi;
-      character.qi = Math.min(maxCap, prevQi + passiveQiRaw);
-      const qiGained = Math.max(0, Math.round(character.qi - prevQi));
+      const passiveQiGain = Math.round(this.meditation.getDailyQiRate(character) * 0.15 * duration);
+      const prevQi = Math.floor(character.qi);
+      const nextQi = Math.min(maxCap, prevQi + passiveQiGain);
+      character.qi = nextQi;
+      const qiGained = Math.max(0, nextQi - prevQi);
 
       character.trainingProgress.totalBodyDays += duration;
 

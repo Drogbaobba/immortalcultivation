@@ -44,11 +44,12 @@
         }
       }
 
-      const prevQi = character.qi;
+      const prevQi = Math.floor(character.qi);
       const wasReady = prevQi >= reqQi;
-      const targetQi = Math.min(maxCap, prevQi + rawGain);
-      const qiGained = Math.max(0, Math.round(targetQi - prevQi));
-      character.qi = Math.min(maxCap, prevQi + rawGain);
+      const gainInt = Math.max(1, Math.round(rawGain));
+      const nextQi = Math.min(maxCap, prevQi + gainInt);
+      const qiGained = Math.max(0, nextQi - prevQi);
+      character.qi = nextQi;
 
       // Calm meditation gently restores HP, MP, and SP
       const hpRec = Math.round(character.maxHp * 0.04 * duration);
