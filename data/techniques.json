@@ -1,0 +1,117 @@
+{
+  "masteryStages": [
+    {
+      "level": 0,
+      "name": "입문",
+      "hanja": "入門",
+      "requiredExp": 100,
+      "efficiencyBonus": 0.0
+    },
+    {
+      "level": 1,
+      "name": "소성",
+      "hanja": "小成",
+      "requiredExp": 250,
+      "efficiencyBonus": 0.12
+    },
+    {
+      "level": 2,
+      "name": "대성",
+      "hanja": "大成",
+      "requiredExp": 550,
+      "efficiencyBonus": 0.26
+    },
+    {
+      "level": 3,
+      "name": "원만",
+      "hanja": "圓滿",
+      "requiredExp": 1100,
+      "efficiencyBonus": 0.45
+    },
+    {
+      "level": 4,
+      "name": "화경",
+      "hanja": "化境",
+      "requiredExp": null,
+      "efficiencyBonus": 0.7
+    }
+  ],
+  "internals": [
+    {
+      "id": "qingyun_breath",
+      "name": "청운 토납결",
+      "hanja": "靑雲吐納訣",
+      "elementId": "neutral",
+      "grade": "입문",
+      "baseMultiplier": 1.0,
+      "description": "청운산에서 전해지는 평온한 기초 호흡 심법. 속성 제약 없이 안정적으로 영기를 끌어들인다."
+    },
+    {
+      "id": "metal_sword_sutra",
+      "name": "금강 검심결",
+      "hanja": "金剛劍心訣",
+      "elementId": "metal",
+      "grade": "초급",
+      "baseMultiplier": 1.05,
+      "description": "예리한 금기를 단전에 응집시키는 심법. 금영근 수행자가 수련하면 시너지가 크게 오른다."
+    },
+    {
+      "id": "wood_spring_sutra",
+      "name": "청목 장춘결",
+      "hanja": "靑木長春訣",
+      "elementId": "wood",
+      "grade": "초급",
+      "baseMultiplier": 1.05,
+      "description": "초목의 생기처럼 부드럽게 영기를 순환시키는 심법. 목영근과 높은 친화력을 보인다."
+    },
+    {
+      "id": "water_mirror_sutra",
+      "name": "수경 청심결",
+      "hanja": "水鏡淸心訣",
+      "elementId": "water",
+      "grade": "초급",
+      "baseMultiplier": 1.05,
+      "description": "맑은 수면처럼 심경을 가라앉혀 영기를 정련하는 심법. 수영근 수행자에게 적합하다."
+    },
+    {
+      "id": "fire_furnace_sutra",
+      "name": "적염 단화결",
+      "hanja": "赤炎丹火訣",
+      "elementId": "fire",
+      "grade": "초급",
+      "baseMultiplier": 1.05,
+      "description": "뜨거운 화기로 단전을 달구어 영기를 빠르게 정련하는 심법. 화영근과 탁월하게 어우러진다."
+    },
+    {
+      "id": "earth_mountain_sutra",
+      "name": "후토 진산결",
+      "hanja": "厚土鎭山訣",
+      "elementId": "earth",
+      "grade": "초급",
+      "baseMultiplier": 1.05,
+      "description": "태산처럼 묵직하게 기운을 쌓아 올리는 심법. 토영근 수행자의 수련 효율을 크게 높인다."
+    }
+  ],
+  "martials": [
+    {
+      "id": "qingyun_sword",
+      "name": "기초 청운검결",
+      "hanja": "基礎靑雲劍訣",
+      "grade": "입문",
+      "primaryStat": "strength",
+      "secondaryStat": "divineSense",
+      "baseMultiplier": 1.0,
+      "description": "구름의 흐름을 본뜬 입문 검술. 연마를 거듭하면 근력과 신식이 함께 정교해진다."
+    },
+    {
+      "id": "iron_palm",
+      "name": "철신 장법",
+      "hanja": "鐵身掌法",
+      "grade": "초급",
+      "primaryStat": "constitution",
+      "secondaryStat": "strength",
+      "baseMultiplier": 1.04,
+      "description": "강건한 기혈을 손바닥에 싣는 권장 무공. 체질과 근력을 균형 있게 단련한다."
+    }
+  ]
+}

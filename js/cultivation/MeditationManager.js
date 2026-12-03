@@ -1,5 +1,7 @@
 /**
- * MeditationManager: handles period-selectable meditation (좌선 수련) and Qi accumulation (영기 축적).
+ * MeditationManager: handles meditation (좌선 수련) — deterministic Qi accumulation,
+ * equipped internal technique (심법) mastery progression, and optional insight bonus.
+ * Respects mid-session death rules (no completion recovery or bonus if dying during session).
  */
 (function (global) {
   'use strict';
@@ -11,51 +13,121 @@
       this.dataLoader = dataLoader;
     }
 
-    getDailyQiRate(character) {
+    getDailyQiRate(character, efficiencyMultiplier = null) {
+      const cfg = this.dataLoader.getActivityConfig('meditate') || {
+        qiBaseScale: 0.045,
+        qiMinBasePerDay: 4.0,
+        qiPowerWeight: 0.025
+      };
       const realm = this.dataLoader.getRealm(character.realmIndex);
-      const basePerDay = realm ? Math.max(4, realm.baseQiPerStar * 0.045) : 4.5;
-      const qiFactor = 1 + Math.max(0, character.stats.qiPower) * 0.025;
-      const efficiency = character.getCultivationEfficiency(this.dataLoader);
-      return basePerDay * qiFactor * efficiency;
+      const basePerDay = realm
+        ? Math.max(cfg.qiMinBasePerDay, realm.baseQiPerStar * cfg.qiBaseScale)
+        : cfg.qiMinBasePerDay;
+      const qiFactor = 1 + Math.max(0, character.stats.qiPower) * cfg.qiPowerWeight;
+      const eff =
+        typeof efficiencyMultiplier === 'number'
+          ? efficiencyMultiplier
+          : character.getCultivationEfficiency(this.dataLoader);
+      return basePerDay * qiFactor * eff;
     }
 
-    estimateGain(character, days) {
-      return Math.round(this.getDailyQiRate(character) * Math.max(1, days));
+    estimateGain(character, days, efficiencyMultiplier = null) {
+      const cfg = this.dataLoader.getActivityConfig('meditate') || { internalExpPerDay: 3.4 };
+      const eff =
+        typeof efficiencyMultiplier === 'number'
+          ? efficiencyMultiplier
+          : character.getCultivationEfficiency(this.dataLoader);
+      const duration = Math.max(1, Math.floor(days));
+      return {
+        qi: Math.round(this.getDailyQiRate(character, eff) * duration),
+        internalExp: Math.round(cfg.internalExpPerDay * duration * eff)
+      };
     }
 
     meditate(character, days, options = {}) {
+      const cfg = this.dataLoader.getActivityConfig('meditate') || {
+        internalExpPerDay: 3.4,
+        hpRecoverRatioPerDay: 0.04,
+        mpRecoverRatioPerDay: 0.08,
+        spRecoverRatioPerDay: 0.05,
+        qiOverflowCapRatio: 1.15,
+        insightBaseChance: 0.05,
+        insightCompWeight: 0.006,
+        insightFortuneWeight: 0.005,
+        insightMaxChance: 0.35,
+        insightBonusRatio: 0.25
+      };
+
       const duration = Math.max(1, Math.floor(days));
       const isAuto = Boolean(options.isAuto);
+      const willDieDuringSession = Boolean(options.willDieDuringSession);
+      const eff =
+        typeof options.efficiencyMultiplier === 'number'
+          ? options.efficiencyMultiplier
+          : character.getCultivationEfficiency(this.dataLoader);
+
       const reqQi = character.getRequiredQi(this.dataLoader);
-      const maxCap = Math.round(reqQi * 1.15);
+      const maxCap = Math.round(reqQi * (cfg.qiOverflowCapRatio || 1.15));
 
-      let rawGain = this.getDailyQiRate(character) * duration;
+      // 1. Deterministic base Qi gain strictly proportional to actual elapsed days
+      const baseQiRaw = this.getDailyQiRate(character, eff) * duration;
+      const baseQiInt = Math.max(1, Math.round(baseQiRaw));
+
+      // 2. Separate special event (insight bonus) — disabled on auto ticks or if dying mid-session
       let hadInsight = false;
-
-      // Chance of sudden spiritual insight on dedicated meditation sessions
-      if (!isAuto && duration >= 10) {
+      let bonusQiInt = 0;
+      if (!isAuto && !willDieDuringSession && duration >= 10) {
         const insightChance = Math.min(
-          0.35,
-          0.05 + character.stats.comprehension * 0.006 + character.stats.fortune * 0.005
+          cfg.insightMaxChance,
+          cfg.insightBaseChance +
+            character.stats.comprehension * cfg.insightCompWeight +
+            character.stats.fortune * cfg.insightFortuneWeight
         );
         if (Math.random() < insightChance) {
           hadInsight = true;
-          rawGain *= 1.25;
+          bonusQiInt = Math.max(1, Math.round(baseQiInt * cfg.insightBonusRatio));
         }
       }
 
       const prevQi = Math.floor(character.qi);
       const wasReady = prevQi >= reqQi;
-      const gainInt = Math.max(1, Math.round(rawGain));
-      const nextQi = Math.min(maxCap, prevQi + gainInt);
+      const nextQi = Math.min(maxCap, prevQi + baseQiInt + bonusQiInt);
       const qiGained = Math.max(0, nextQi - prevQi);
       character.qi = nextQi;
 
-      // Calm meditation gently restores HP, MP, and SP
-      const hpRec = Math.round(character.maxHp * 0.04 * duration);
-      const mpRec = Math.round(character.maxMp * 0.08 * duration);
-      const spRec = Math.round(character.maxSp * 0.05 * duration);
-      character.restoreVitals({ hp: hpRec, mp: mpRec, sp: spRec });
+      // 3. Equipped internal technique mastery progression (ONLY equipped internal!)
+      const equippedInternal = character.getEquippedInternal();
+      const internalDef = equippedInternal
+        ? this.dataLoader.getInternalTechnique(equippedInternal.id)
+        : null;
+      const baseInternalExp = Math.round(cfg.internalExpPerDay * duration * eff);
+      const bonusInternalExp = hadInsight ? Math.round(baseInternalExp * 0.2) : 0;
+      const masteryResult = equippedInternal
+        ? character.addTechniqueMastery(
+            'internal',
+            equippedInternal.id,
+            baseInternalExp + bonusInternalExp,
+            this.dataLoader
+          )
+        : { expGained: 0, levelsGained: 0, oldStage: null, newStage: null, isMax: false };
+
+      // 4. Completion recovery ONLY if character survives the session
+      let hpRecovered = 0;
+      let mpRecovered = 0;
+      let spRecovered = 0;
+      if (!willDieDuringSession) {
+        const prevHp = character.hp;
+        const prevMp = character.mp;
+        const prevSp = character.sp;
+        character.restoreVitals({
+          hp: Math.round(character.maxHp * cfg.hpRecoverRatioPerDay * duration),
+          mp: Math.round(character.maxMp * cfg.mpRecoverRatioPerDay * duration),
+          sp: Math.round(character.maxSp * cfg.spRecoverRatioPerDay * duration)
+        });
+        hpRecovered = Math.max(0, character.hp - prevHp);
+        mpRecovered = Math.max(0, character.mp - prevMp);
+        spRecovered = Math.max(0, character.sp - prevSp);
+      }
 
       character.trainingProgress.totalMeditationDays += duration;
 
@@ -64,14 +136,21 @@
 
       return {
         ok: true,
-        type: 'meditation',
+        type: 'meditate',
         days: duration,
+        baseQi: baseQiInt,
+        bonusQi: bonusQiInt,
         qiGained,
-        rawGain: Math.round(rawGain),
         hadInsight,
+        specialEvent: hadInsight ? '영기 감응 (깨달음 보너스 +25%)' : null,
         capped: character.qi >= maxCap,
         readyForBreakthrough,
         newlyReady,
+        techniqueName: internalDef ? internalDef.name : null,
+        masteryResult,
+        hpRecovered,
+        mpRecovered,
+        spRecovered,
         isAuto
       };
     }

@@ -1,6 +1,7 @@
 /**
  * GameManager: central coordinator of game state, character lifecycle, time progression,
- * cultivation systems, breakthroughs, permanent death, and persistence.
+ * 4 cultivation activities, partial-period resource handling, mid-session lifespan death,
+ * breakthroughs, animation state signals, and safe v0.2 persistence.
  */
 (function (global) {
   'use strict';
@@ -25,6 +26,7 @@
       this.phase = 'loading'; // 'loading' | 'title' | 'creating' | 'playing' | 'dead'
       this.activeTab = 'character';
 
+      this.selectedActivity = 'meditate'; // 'meditate' | 'body_train' | 'martial_train' | 'comprehend'
       this.selectedPeriodDays = 10;
       this.autoMeditate = true;
       this.lastActionSummary = null;
@@ -42,32 +44,54 @@
           return;
         }
 
-        let medResult = null;
-        if (this.autoMeditate) {
-          medResult = this.meditation.meditate(this.character, days, { isAuto: true });
-          if (medResult.newlyReady) {
-            this.lifeRecords.log(
-              this.character,
-              date.formatted,
-              '단전의 영기가 충만해져 돌파의 기미가 열렸다.',
-              'milestone'
-            );
-            this.events.emit('notification', {
-              message: '영기가 충만하여 경지 돌파가 가능합니다!'
+        const remainingDays = this.character.getRemainingLifespanDays();
+        const effectiveDays = Math.min(days, remainingDays);
+        const willDie = remainingDays <= days;
+
+        if (effectiveDays > 0) {
+          if (this.autoMeditate) {
+            const eff = this.cultivation.calculateEfficiency(this.character, 'meditate');
+            const medResult = this.meditation.meditate(this.character, effectiveDays, {
+              isAuto: true,
+              willDieDuringSession: willDie,
+              efficiencyMultiplier: eff.totalMultiplier
+            });
+            if (!willDie && medResult.newlyReady) {
+              this.lifeRecords.log(
+                this.character,
+                date.formatted,
+                '단전의 영기가 충만해져 돌파의 기미가 열렸다.',
+                'milestone',
+                `qi_ready_${this.character.realmIndex}_${this.character.realmStar}`
+              );
+              this.events.emit('notification', {
+                message: '영기가 충만하여 경지 돌파가 가능합니다!'
+              });
+            }
+            if (!willDie && medResult.masteryResult && medResult.masteryResult.levelsGained > 0) {
+              const stageName = medResult.masteryResult.newStage.name;
+              const msg = `[${medResult.techniqueName}] 심법 숙련이 [${stageName}] 단계에 도달하였다!`;
+              this.lifeRecords.log(
+                this.character,
+                date.formatted,
+                msg,
+                'milestone',
+                `internal_stage_${this.character.techniques.activeInternalId}_${medResult.masteryResult.newStage.level}`
+              );
+              this.events.emit('notification', { message: msg });
+            }
+          } else if (!willDie) {
+            this.character.restoreVitals({
+              hp: Math.round(this.character.maxHp * 0.02 * effectiveDays),
+              mp: Math.round(this.character.maxMp * 0.03 * effectiveDays),
+              sp: Math.round(this.character.maxSp * 0.04 * effectiveDays)
             });
           }
-        } else {
-          // Light passive natural recovery when time passes without meditation
-          this.character.restoreVitals({
-            hp: Math.round(this.character.maxHp * 0.02 * days),
-            mp: Math.round(this.character.maxMp * 0.03 * days),
-            sp: Math.round(this.character.maxSp * 0.04 * days)
-          });
         }
 
-        const alive = this.character.addAgeDays(days);
-        if (!alive) {
-          this._handlePermanentDeath();
+        const alive = this.character.addAgeDays(effectiveDays);
+        if (!alive || willDie) {
+          this._handlePermanentDeath('수명 소진 (좌화)');
           return;
         }
 
@@ -96,6 +120,7 @@
 
     beginCharacterCreation() {
       this.time.stopAuto();
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       this.lastDeathSummary = null;
       this.lastActionSummary = null;
       this.candidate = this.generator.rollCandidate();
@@ -127,42 +152,59 @@
       const dateText = this.time.getDate().formatted;
       this.character = this.generator.createCharacter(name, this.candidate, dateText);
       this.candidate = null;
+      this.selectedActivity = 'meditate';
+      this.selectedPeriodDays = 10;
       this.lastActionSummary = null;
       this.lastDeathSummary = null;
       this.phase = 'playing';
       this.activeTab = 'character';
 
       this.saveCurrentGame();
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       this.events.emit('character:created', { character: this.character });
       this.events.emit('phase:changed', { phase: this.phase });
       this.events.emit('state:updated', this.getSnapshot());
     }
 
     continueSavedGame() {
-      const loaded = this.save.load();
-      if (!loaded) {
-        return { ok: false, error: '불러올 저장 데이터가 없습니다.' };
+      const res = this.save.loadAndMigrate(this.dataLoader);
+      if (!res.ok) {
+        return { ok: false, error: res.error || '불러올 저장 데이터가 없습니다.' };
       }
+
+      const loaded = res.envelope;
       this.character = IC.Character.deserialize(loaded.data.character);
       this.time.deserialize(loaded.data.time);
+
+      // Restore cultivation UI state safely
+      const validPeriods = this.dataLoader.getPeriodOptions().map((p) => p.days);
+      const savedCult = loaded.data.cultivationState || {};
+      this.selectedPeriodDays = validPeriods.includes(savedCult.selectedPeriodDays)
+        ? savedCult.selectedPeriodDays
+        : validPeriods[0] || 10;
+      this.autoMeditate = typeof savedCult.autoMeditate === 'boolean' ? savedCult.autoMeditate : true;
+      this.selectedActivity = 'meditate';
+
       this.lastActionSummary = null;
       this.lastDeathSummary = null;
 
       if (!this.character.isAlive) {
-        this._handlePermanentDeath();
+        this._handlePermanentDeath(this.character.deathReason || '수명 소진 (좌화)');
         return { ok: false, error: '이미 영면한 수행자는 다시 플레이할 수 없습니다.' };
       }
 
       this.phase = 'playing';
       this.activeTab = 'character';
 
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       this.events.emit('game:loaded', {
         character: this.character,
-        savedAt: loaded.savedAt
+        savedAt: loaded.savedAt,
+        migrated: res.migrated
       });
       this.events.emit('phase:changed', { phase: this.phase });
       this.events.emit('state:updated', this.getSnapshot());
-      return { ok: true };
+      return { ok: true, migrated: res.migrated, fromVersion: res.fromVersion };
     }
 
     saveCurrentGame(options = {}) {
@@ -171,7 +213,11 @@
       }
       const result = this.save.save({
         character: this.character.serialize(),
-        time: this.time.serialize()
+        time: this.time.serialize(),
+        cultivationState: {
+          selectedPeriodDays: this.selectedPeriodDays,
+          autoMeditate: this.autoMeditate
+        }
       });
       if (result.ok && !options.silent) {
         this.events.emit('game:saved', { savedAt: result.savedAt });
@@ -181,6 +227,7 @@
 
     archiveAndStartNew() {
       this.time.stopAuto();
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       if (this.character) {
         this.lifeRecords.archiveCharacter(this.character, this.time.getDate().formatted, '중도 귀은');
       }
@@ -189,11 +236,16 @@
       this.beginCharacterCreation();
     }
 
-    // ---------- Time Controls ----------
+    // ---------- Time & Selection Controls ----------
 
     toggleAutoTime() {
       if (this.phase !== 'playing' || !this.character || !this.character.isAlive) return false;
       const running = this.time.toggleAuto();
+      if (running && this.autoMeditate) {
+        this.events.emit('cultivation:animation', { state: 'meditate', mode: 'sustain' });
+      } else {
+        this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
+      }
       if (!running) {
         this.saveCurrentGame({ silent: true });
       }
@@ -209,140 +261,251 @@
 
     setAutoMeditate(enabled) {
       this.autoMeditate = Boolean(enabled);
+      if (this.time.isAutoRunning) {
+        this.events.emit('cultivation:animation', {
+          state: this.autoMeditate ? 'meditate' : 'idle',
+          mode: this.autoMeditate ? 'sustain' : 'reset'
+        });
+      }
+      this.saveCurrentGame({ silent: true });
       this.events.emit('state:updated', this.getSnapshot());
     }
 
     setSelectedPeriod(days) {
-      this.selectedPeriodDays = Math.max(1, Math.floor(days));
+      const valid = this.dataLoader.getPeriodOptions().map((p) => p.days);
+      this.selectedPeriodDays = valid.includes(days) ? days : valid[0] || 10;
       this.events.emit('state:updated', this.getSnapshot());
     }
 
-    // ---------- Cultivation Actions ----------
-
-    performMeditation(days = this.selectedPeriodDays) {
-      if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
-        return { ok: false, error: '현재 수련을 진행할 수 없습니다.' };
-      }
-
-      const result = this.meditation.meditate(this.character, days, { isAuto: false });
-      const date = this.time.advanceDays(days, { source: 'manual' });
-      const alive = this.character.addAgeDays(days);
-
-      const periodLabel = GameManager.formatDays(days);
-      let summaryText = `${periodLabel} 좌선 수련 완료 · 영기 +${result.qiGained.toLocaleString()}`;
-      if (result.hadInsight) {
-        summaryText += ' (영기 감응 · 깨달음 보너스!)';
-      }
-      if (result.capped && result.qiGained === 0) {
-        summaryText = `${periodLabel} 좌선 · 영기가 이미 한계에 도달해 돌파가 필요합니다.`;
-      }
-
-      this.lastActionSummary = {
-        date: date.formatted,
-        title: '좌선 수련',
-        detail: summaryText,
-        tone: result.hadInsight || result.newlyReady ? 'milestone' : 'normal'
-      };
-
-      if (days >= 10 || result.hadInsight || result.newlyReady) {
-        this.lifeRecords.log(
-          this.character,
-          date.formatted,
-          summaryText,
-          result.hadInsight || result.newlyReady ? 'milestone' : 'normal'
-        );
-      }
-
-      this.events.emit('cultivation:effect', { type: 'meditation' });
-
-      if (!alive) {
-        this._handlePermanentDeath();
-        return { ...result, died: true };
-      }
-
-      this.saveCurrentGame({ silent: true });
+    setSelectedActivity(activityType) {
+      const allowed = ['meditate', 'body_train', 'martial_train', 'comprehend'];
+      if (!allowed.includes(activityType)) return;
+      this.selectedActivity = activityType;
       this.events.emit('state:updated', this.getSnapshot());
-      return { ...result, summaryText };
     }
 
-    performBodyTraining(days = this.selectedPeriodDays) {
+    equipInternal(id) {
+      if (!this.character || !this.character.isAlive) return false;
+      const changed = this.character.equipInternal(id);
+      if (changed) {
+        this.saveCurrentGame({ silent: true });
+        this.events.emit('state:updated', this.getSnapshot());
+      }
+      return changed;
+    }
+
+    equipMartial(id) {
+      if (!this.character || !this.character.isAlive) return false;
+      const changed = this.character.equipMartial(id);
+      if (changed) {
+        this.saveCurrentGame({ silent: true });
+        this.events.emit('state:updated', this.getSnapshot());
+      }
+      return changed;
+    }
+
+    // ---------- Unified 4-Activity Cultivation Execution ----------
+
+    performActivity(activityType = this.selectedActivity, requestedDays = this.selectedPeriodDays) {
       if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
-        return { ok: false, error: '현재 수련을 진행할 수 없습니다.' };
+        return { ok: false, error: '사망했거나 수련할 수 없는 상태입니다.' };
       }
 
-      const result = this.cultivation.trainBody(this.character, days);
+      const plan = this.cultivation.planActivity(this.character, activityType, requestedDays);
+      if (!plan.canRun) {
+        if (plan.blockedReason === 'dead') {
+          this._handlePermanentDeath('수명 소진 (좌화)');
+        }
+        return { ok: false, error: plan.error, plan };
+      }
+
+      // Execute deterministic logic + resource consumption strictly for plan.actualDays
+      const result = this.cultivation.executePlannedActivity(this.character, plan);
       if (!result.ok) {
         return result;
       }
 
-      const date = this.time.advanceDays(days, { source: 'manual' });
-      const alive = this.character.addAgeDays(days);
+      // Advance in-game calendar & character age strictly by plan.actualDays
+      const date = this.time.advanceDays(plan.actualDays, { source: 'manual' });
+      const alive = this.character.addAgeDays(plan.actualDays);
 
-      const periodLabel = GameManager.formatDays(days);
-      const gains = [];
-      if (result.strGained > 0) gains.push(`근력 +${result.strGained}`);
-      if (result.conGained > 0) gains.push(`체질 +${result.conGained}`);
-      if (result.mindsetGained > 0) gains.push(`심경 +${result.mindsetGained}`);
-      if (result.qiGained > 0) gains.push(`영기 +${result.qiGained}`);
+      // Build clear summary distinguishing requested vs actual period/resources & base vs bonus
+      const summary = this._buildActivitySummary(result, date.formatted);
+      this.lastActionSummary = summary;
 
-      const gainText = gains.length ? gains.join(', ') : `근골 숙련도 +${result.expGain}`;
-      const summaryText = `${periodLabel} 육체 단련 완료 · ${gainText} (SP -${result.spCost})`;
+      // Record into deduplicated Life Records
+      this.lifeRecords.log(
+        this.character,
+        date.formatted,
+        summary.recordText,
+        summary.tone === 'milestone' ? 'milestone' : 'normal',
+        `${activityType}_${plan.actualDays}_${this.time.totalDays}`
+      );
 
-      this.lastActionSummary = {
-        date: date.formatted,
-        title: '육체 단련',
-        detail: summaryText,
-        tone: result.strGained > 0 || result.conGained > 0 ? 'milestone' : 'normal'
-      };
-
-      if (days >= 10 || result.strGained > 0 || result.conGained > 0) {
-        this.lifeRecords.log(
-          this.character,
-          date.formatted,
-          summaryText,
-          result.strGained + result.conGained >= 2 ? 'milestone' : 'normal'
+      // Trigger independent visual animation & transient effect (never affects game math)
+      if (!alive || plan.willDieDuringSession) {
+        this._handlePermanentDeath(
+          `${plan.activityConfig.name} 도중 수명 소진 (좌화)`
         );
+        return { ...result, summaryText: summary.detail, died: true };
       }
 
-      this.events.emit('cultivation:effect', { type: 'body' });
-
-      if (!alive) {
-        this._handlePermanentDeath();
-        return { ...result, died: true };
-      }
+      const animState = plan.activityConfig.animationState || activityType;
+      this.events.emit('cultivation:animation', {
+        state: animState,
+        mode: 'oneshot',
+        durationMs: 1800,
+        returnTo: this.time.isAutoRunning && this.autoMeditate ? 'meditate' : 'idle'
+      });
+      this.events.emit('cultivation:effect', {
+        type: activityType === 'body_train' ? 'body' : activityType === 'meditate' ? 'meditation' : activityType
+      });
 
       this.saveCurrentGame({ silent: true });
       this.events.emit('state:updated', this.getSnapshot());
-      return { ...result, summaryText };
+      return { ...result, summaryText: summary.detail };
     }
 
-    performRest(days = Math.min(this.selectedPeriodDays, 10)) {
+    performMeditation(days = this.selectedPeriodDays) {
+      return this.performActivity('meditate', days);
+    }
+
+    performBodyTraining(days = this.selectedPeriodDays) {
+      return this.performActivity('body_train', days);
+    }
+
+    performRest(days = 10) {
       if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
         return { ok: false, error: '현재 휴양할 수 없습니다.' };
       }
 
       const result = this.cultivation.rest(this.character, days);
-      const date = this.time.advanceDays(days, { source: 'manual' });
-      const alive = this.character.addAgeDays(days);
+      if (!result.ok) {
+        if (!this.character.isAlive || this.character.getRemainingLifespanDays() <= 0) {
+          this._handlePermanentDeath('수명 소진 (좌화)');
+        }
+        return result;
+      }
 
-      const periodLabel = GameManager.formatDays(days);
-      const summaryText = `${periodLabel} 조식 휴양 · HP +${result.hpRecovered}, MP +${result.mpRecovered}, SP +${result.spRecovered}`;
+      const date = this.time.advanceDays(result.days, { source: 'manual' });
+      const alive = this.character.addAgeDays(result.days);
+
+      const periodLabel = GameManager.formatDays(result.days);
+      const summaryText = result.willDieDuringSession
+        ? `${periodLabel} 조식 휴양 도중 수명이 다하였다.`
+        : `${periodLabel} 조식 휴양 · HP +${result.hpRecovered}, MP +${result.mpRecovered}, SP +${result.spRecovered}`;
 
       this.lastActionSummary = {
         date: date.formatted,
         title: '조식 휴양',
         detail: summaryText,
+        metaLines: [],
         tone: 'normal'
       };
 
-      if (!alive) {
-        this._handlePermanentDeath();
-        return { ...result, died: true };
+      if (!alive || result.willDieDuringSession) {
+        this._handlePermanentDeath('조식 휴양 도중 수명 소진 (좌화)');
+        return { ...result, summaryText, died: true };
       }
 
+      this.events.emit('cultivation:animation', {
+        state: 'idle',
+        mode: 'reset'
+      });
       this.saveCurrentGame({ silent: true });
       this.events.emit('state:updated', this.getSnapshot());
       return { ...result, summaryText };
+    }
+
+    _buildActivitySummary(res, dateText) {
+      const plan = res.plan;
+      const actName = plan.activityConfig.name;
+      const reqLabel = GameManager.formatDays(plan.requestedDays);
+      const actLabel = GameManager.formatDays(plan.actualDays);
+      const periodText =
+        plan.actualDays < plan.requestedDays ? `${actLabel} 진행 (요청 ${reqLabel})` : `${actLabel}`;
+
+      const parts = [];
+      let isMilestone = false;
+
+      if (res.type === 'meditate') {
+        if (res.capped && res.qiGained === 0) {
+          parts.push('영기 한계 도달(돌파 필요)');
+        } else {
+          const bonusTxt = res.bonusQi > 0 ? ` [기본 +${res.baseQi.toLocaleString()}, 깨달음 +${res.bonusQi.toLocaleString()}]` : '';
+          parts.push(`영기 +${res.qiGained.toLocaleString()}${bonusTxt}`);
+        }
+        if (res.masteryResult && res.masteryResult.expGained > 0) {
+          parts.push(`${res.techniqueName} 숙련 +${res.masteryResult.expGained}`);
+        }
+        if (res.masteryResult && res.masteryResult.levelsGained > 0) {
+          parts.push(`${res.techniqueName} [${res.masteryResult.newStage.name}] 승급!`);
+          isMilestone = true;
+        }
+        if (res.hadInsight || res.newlyReady) isMilestone = true;
+      } else if (res.type === 'body_train') {
+        const sg = res.statGains || {};
+        if (sg.strength > 0) { parts.push(`근력 +${sg.strength}`); isMilestone = true; }
+        if (sg.constitution > 0) { parts.push(`체질 +${sg.constitution}`); isMilestone = true; }
+        if (sg.mindset > 0) { parts.push(`심경 +${sg.mindset}`); isMilestone = true; }
+        if (!sg.strength && !sg.constitution) parts.push(`근골 숙련 +${res.expGain}`);
+        if (res.qiGained > 0) parts.push(`영기 +${res.qiGained}`);
+      } else if (res.type === 'martial_train') {
+        if (res.masteryResult && res.masteryResult.expGained > 0) {
+          parts.push(`${res.techniqueName} 숙련 +${res.masteryResult.expGained}`);
+        }
+        if (res.masteryResult && res.masteryResult.levelsGained > 0) {
+          parts.push(`${res.techniqueName} [${res.masteryResult.newStage.name}] 승급!`);
+          isMilestone = true;
+        }
+        const sg = res.statGains || {};
+        Object.keys(sg).forEach((k) => {
+          if (sg[k] > 0 && IC.Character.STAT_META[k]) {
+            parts.push(`${IC.Character.STAT_META[k].name} +${sg[k]}`);
+            isMilestone = true;
+          }
+        });
+        if (res.qiGained > 0) parts.push(`영기 +${res.qiGained}`);
+      } else if (res.type === 'comprehend') {
+        const sg = res.statGains || {};
+        if (sg.comprehension > 0) { parts.push(`오성 +${sg.comprehension}`); isMilestone = true; }
+        if (sg.mindset > 0) { parts.push(`심경 +${sg.mindset}`); isMilestone = true; }
+        if (!sg.comprehension && !sg.mindset) {
+          parts.push(`오성 숙련 +${res.baseCompExp + res.bonusCompExp}, 심경 숙련 +${res.baseMindExp + res.bonusMindExp}`);
+        }
+        if (res.qiGained > 0) parts.push(`영기 +${res.qiGained}`);
+      }
+
+      if (res.specialEvent) {
+        isMilestone = true;
+      }
+
+      const costParts = [];
+      if (res.spConsumed > 0) costParts.push(`SP -${res.spConsumed}`);
+      if (res.mpConsumed > 0) costParts.push(`MP -${res.mpConsumed}`);
+      const costText = costParts.length ? ` (${costParts.join(', ')})` : '';
+
+      const detail = `${actName} ${periodText} · ${parts.join(', ')}${costText}`;
+      const metaLines = [];
+      if (plan.stoppedByResource && plan.resourceShortageReason) {
+        metaLines.push(`조기 종료: ${plan.resourceShortageReason}`);
+      }
+      if (plan.willDieDuringSession) {
+        metaLines.push(`수련 도중 수명 소진으로 ${actLabel} 경과 시점에 종료`);
+      }
+      if (res.specialEvent) {
+        metaLines.push(`특별 사건: ${res.specialEvent}`);
+      }
+
+      const recordExtra = metaLines.length ? ` | ${metaLines.join(' · ')}` : '';
+      return {
+        date: dateText,
+        title: `${actName} 결과`,
+        detail,
+        metaLines,
+        recordText: `${detail}${recordExtra}`,
+        tone: plan.stoppedByResource ? 'warning' : isMilestone ? 'milestone' : 'normal'
+      };
     }
 
     attemptBreakthrough() {
@@ -367,10 +530,17 @@
           date: dateText,
           title: result.isMajorRealm ? '대경지 돌파 성공' : '성급 승급 성공',
           detail: summaryText,
+          metaLines: [],
           tone: 'milestone'
         };
 
-        this.lifeRecords.log(this.character, dateText, summaryText, 'milestone');
+        this.lifeRecords.log(
+          this.character,
+          dateText,
+          summaryText,
+          'milestone',
+          `bt_ok_${this.character.realmIndex}_${this.character.realmStar}`
+        );
         this.events.emit('cultivation:effect', {
           type: result.isMajorRealm ? 'major_breakthrough' : 'breakthrough'
         });
@@ -380,20 +550,26 @@
         return { ...result, summaryText };
       }
 
-      // Breakthrough failed
       const summaryText = `[${result.targetLabel}] 돌파 실패 · 영기 -${result.qiLost.toLocaleString()}, 반동 내상 HP -${result.hpDamage}`;
       this.lastActionSummary = {
         date: dateText,
         title: '돌파 실패',
         detail: summaryText,
+        metaLines: [],
         tone: 'danger'
       };
 
-      this.lifeRecords.log(this.character, dateText, summaryText, 'normal');
+      this.lifeRecords.log(
+        this.character,
+        dateText,
+        summaryText,
+        'normal',
+        `bt_fail_${this.time.totalDays}_${result.qiLost}`
+      );
       this.events.emit('cultivation:effect', { type: 'breakthrough_fail' });
 
       if (result.died || !this.character.isAlive) {
-        this._handlePermanentDeath();
+        this._handlePermanentDeath('경지 돌파 반동 (주화입마)');
         return { ...result, summaryText, died: true };
       }
 
@@ -402,12 +578,13 @@
       return { ...result, summaryText };
     }
 
-    _handlePermanentDeath() {
+    _handlePermanentDeath(reasonOverride = null) {
       this.time.stopAuto();
+      this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       if (!this.character) return;
 
       const dateText = this.time.getDate().formatted;
-      const reason = this.character.deathReason || '수명 소진 (좌화)';
+      const reason = reasonOverride || this.character.deathReason || '수명 소진 (좌화)';
       this.character.isAlive = false;
       this.character.deathReason = reason;
 
@@ -415,11 +592,11 @@
         this.character,
         dateText,
         `${this.character.name}, 향년 ${this.character.ageYears}세로 ${reason}하여 선도의 여정을 마감했다.`,
-        'milestone'
+        'milestone',
+        `death_${this.character.id}`
       );
 
       this.lastDeathSummary = this.lifeRecords.archiveCharacter(this.character, dateText, reason);
-      // Permanent death: delete active save slot so this character cannot be resumed
       this.save.clearSave();
       this.phase = 'dead';
 
@@ -444,7 +621,7 @@
 
     importSaveJson(jsonText) {
       this.time.stopAuto();
-      const res = this.save.importFromJson(jsonText);
+      const res = this.save.importFromJson(jsonText, this.dataLoader);
       if (res.ok && this.save.hasSave()) {
         this.continueSavedGame();
       }
@@ -464,6 +641,7 @@
         isAutoRunning: this.time.isAutoRunning,
         timeSpeed: this.time.getSpeed(),
         autoMeditate: this.autoMeditate,
+        selectedActivity: this.selectedActivity,
         selectedPeriodDays: this.selectedPeriodDays,
         lastActionSummary: this.lastActionSummary,
         lastDeathSummary: this.lastDeathSummary,
@@ -474,7 +652,7 @@
 
     static formatDays(days) {
       if (days >= 360 && days % 360 === 0) return `${days / 360}년`;
-      if (days >= 30 && days % 30 === 0) return `${days / 30}개월`;
+      if (days === 30) return '30일';
       return `${days}일`;
     }
   }

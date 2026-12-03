@@ -1,18 +1,19 @@
 /**
- * UIManager: pure presentation & DOM interaction layer.
- * Subscribes to GameManager events and translates user actions into GameManager calls.
+ * UIManager: pure presentation & DOM interaction layer (Version 0.2).
+ * Connects GameManager events to HUD, Character sheet (with techniques & mastery),
+ * 4-activity Cultivation panel (with efficiency breakdown & expected vs actual resource planning),
+ * Life Records (with filter & preserved scroll), and PixelRenderer animations.
  */
 (function (global) {
   'use strict';
 
   const IC = (global.IC = global.IC || {});
 
-  const PERIOD_OPTIONS = [
-    { days: 1, label: '1일' },
-    { days: 10, label: '10일' },
-    { days: 30, label: '1개월' },
-    { days: 180, label: '6개월' },
-    { days: 360, label: '1년' }
+  const ACTIVITY_TABS = [
+    { id: 'meditate', name: '좌선', hanja: '坐禪' },
+    { id: 'body_train', name: '육체 단련', hanja: '鍛體' },
+    { id: 'martial_train', name: '무공 연마', hanja: '練武' },
+    { id: 'comprehend', name: '오도', hanja: '悟道' }
   ];
 
   class UIManager {
@@ -109,6 +110,8 @@
         const res = this.gm.continueSavedGame();
         if (!res.ok) {
           this.showToast(res.error || '불러오기에 실패했습니다.');
+        } else if (res.migrated) {
+          this.showToast(`기존 ${res.fromVersion} 저장 데이터를 안전하게 백업 후 v0.2로 불러왔습니다.`);
         } else {
           this.showToast('이전 수련 기록을 불러왔습니다.');
         }
@@ -161,7 +164,7 @@
       this.el.btnQuickSave.addEventListener('click', () => {
         const res = this.gm.saveCurrentGame();
         if (res.ok) {
-          this.showToast('현재 수련 상태가 저장되었습니다.');
+          this.showToast('현재 수련 상태가 저장되었습니다 (v0.2.0).');
         } else {
           this.showToast(res.error || '저장에 실패했습니다.');
         }
@@ -221,6 +224,10 @@
         this._renderSidePanel(tab);
       });
 
+      this.gm.events.on('cultivation:animation', (payload) => {
+        this.renderer.setActivityAnimation(payload);
+      });
+
       this.gm.events.on('cultivation:effect', ({ type }) => {
         this.renderer.triggerEffect(type);
       });
@@ -250,6 +257,7 @@
       this.el.bottomNav.classList.toggle('hidden', !showMainChrome);
 
       if (isTitle) {
+        this.renderer.setActivityAnimation({ state: 'idle', mode: 'reset' });
         this._renderTitleScreen();
       }
       if (showMainChrome) {
@@ -266,9 +274,10 @@
         const ch = loaded.data.character;
         const realm = this.gm.dataLoader.getRealm(ch.realmIndex || 0);
         const realmName = realm ? `${realm.name} ${ch.realmStar || 1}성` : '범인 1성';
+        const verTag = loaded.version ? `v${loaded.version}` : 'v0.1.0';
         this.el.btnContinue.classList.remove('hidden');
         this.el.titleSaveInfo.classList.remove('hidden');
-        this.el.titleSaveInfo.textContent = `최근 저장: ${ch.name} (${realmName}, ${ch.ageYears}세)`;
+        this.el.titleSaveInfo.textContent = `최근 저장 (${verTag}): ${ch.name} (${realmName}, ${ch.ageYears}세)`;
       } else {
         this.el.btnContinue.classList.add('hidden');
         this.el.titleSaveInfo.classList.add('hidden');
@@ -309,6 +318,7 @@
         auraTier: 1,
         isAutoActive: false
       });
+      this.renderer.setActivityAnimation({ state: 'meditate', mode: 'sustain' });
     }
 
     _renderPlayingState() {
@@ -322,14 +332,12 @@
       const isAuto = this.gm.time.isAutoRunning;
       const speed = this.gm.time.getSpeed();
 
-      // Top HUD
       this.el.hudName.textContent = ch.name;
       this.el.hudRealm.textContent = realmInfo.label;
       this.el.hudAgeLife.textContent = `${ch.ageYears} / ${ch.lifespan}세`;
       this.el.hudStones.textContent = `${ch.spiritStones.toLocaleString()}`;
       this.el.hudDate.textContent = date.formatted;
 
-      // Auto time controls
       this.el.btnToggleAuto.textContent = isAuto ? '⏸ 정지' : '▶ 자동';
       this.el.btnToggleAuto.classList.toggle('btn-auto-active', isAuto);
       this.el.btnToggleAuto.disabled = !ch.isAlive;
@@ -342,8 +350,9 @@
           : `시간 진행 중 (${speed}일/초)`;
       }
 
-      // Scene overlay
-      this.el.sceneLocation.textContent = ch.location;
+      const loc = this.gm.dataLoader.getLocation(ch.locationId);
+      this.el.sceneLocation.textContent = `${loc.name} (영기 ×${loc.qiDensity.toFixed(1)})`;
+
       const qiInfo = this._getQiDisplay(ch, reqQi);
       this.el.barQi.style.width = `${qiInfo.pct}%`;
       this.el.valQi.textContent = qiInfo.barText;
@@ -385,7 +394,7 @@
           <div class="info-kv"><span>최종 경지</span><strong class="accent-gold">${this._escape(summary.realmLabel)}</strong></div>
           <div class="info-kv"><span>영근 / 천부</span><strong>${this._escape(summary.rootLabel)} · ${this._escape(summary.talentName)}</strong></div>
           <div class="info-kv"><span>수명</span><strong>${summary.ageYears}세 / ${summary.lifespan}세</strong></div>
-          <div class="info-kv"><span>누적 좌선 / 육체 단련</span><strong>${summary.totalMeditationDays}일 / ${summary.totalBodyDays}일</strong></div>
+          <div class="info-kv"><span>좌선 / 단련 / 무공 / 오도</span><strong>${summary.totalMeditationDays} / ${summary.totalBodyDays} / ${summary.totalMartialDays || 0} / ${summary.totalComprehendDays || 0}일</strong></div>
           <div class="info-kv"><span>경지 돌파 횟수</span><strong class="accent-jade">${summary.breakthroughCount}회 (대경지 ${summary.realmBreakthroughCount}회)</strong></div>
           <div class="info-kv"><span>마지막 선력</span><strong>${this._escape(summary.finalDate)}</strong></div>
         </div>
@@ -447,24 +456,24 @@
           this._renderPlannedTab(
             '戰',
             '전투 (턴제 무공 · 술법 대결)',
-            '일반 공격, 무공, 술법, 방어, 회피, 영약 사용, 도주 및 지능형 요수 AI와 영구 사망 시스템이 이후 버전에 추가됩니다.',
-            '향후 버전 (v0.2+) 구현 예정'
+            '일반 공격, 무공, 술법, 방어, 회피, 영약 사용, 도주 및 지능형 요수 AI 시스템이 향후 버전에 추가됩니다.',
+            '향후 버전 (v0.3+) 구현 예정'
           );
           break;
         case 'exploration':
           this._renderPlannedTab(
             '探',
             '탐험 (비경 탐색 · 기연)',
-            '선산, 고대 유적, 요수 서식지를 탐험하며 영약과 법보, 뜻밖의 기연을 만나는 시스템이 이후 버전에 추가됩니다.',
-            '향후 버전 (v0.2+) 구현 예정'
+            '선산, 고대 유적, 요수 서식지를 탐험하며 영약과 법보, 뜻밖의 기연을 만나는 시스템이 향후 버전에 추가됩니다.',
+            '향후 버전 (v0.3+) 구현 예정'
           );
           break;
         case 'inventory':
           this._renderPlannedTab(
             '囊',
-            '소지품 (영약 · 법보 · 비급)',
-            '건곤낭에 보관된 영약, 법보, 심법·무공 비급 및 연단 재료를 관리하는 시스템이 이후 버전에 추가됩니다.',
-            '향후 버전 (v0.2+) 구현 예정'
+            '소지품 (영약 · 법보 · 연단)',
+            '건곤낭에 보관된 영약, 법보 및 연단 재료를 관리하는 시스템이 향후 버전에 추가됩니다.',
+            '향후 버전 (v0.3+) 구현 예정'
           );
           break;
         case 'records':
@@ -487,27 +496,24 @@
       }
     }
 
+    // ---------- Cultivation Tab (v0.2: 4 Activities + 4 Periods + Breakdown + Partial Resource Plan) ----------
+
     _renderCultivationTab(ch) {
       const realmInfo = ch.getRealmInfo(this.gm.dataLoader);
       const bt = this.gm.breakthrough.getPreview(ch);
-      const days = this.gm.selectedPeriodDays;
-      const periodLabel = IC.GameManager.formatDays(days);
-
-      const estQi = this.gm.meditation.estimateGain(ch, days);
-      const dailyQi = Math.round(this.gm.meditation.getDailyQiRate(ch));
-      const medEff = ch.getCultivationEfficiency(this.gm.dataLoader);
-
-      const bodyProgress = this.gm.cultivation.getBodyProgressInfo(ch);
-      const bodyEst = this.gm.cultivation.estimateBodyGain(ch, days);
-      const strPct = Math.min(100, Math.floor((bodyProgress.strengthExp / bodyProgress.strengthNeed) * 100));
-      const conPct = Math.min(100, Math.floor((bodyProgress.constitutionExp / bodyProgress.constitutionNeed) * 100));
       const qiInfo = this._getQiDisplay(ch, bt.requiredQi);
       const qiPct = bt.qiPercent;
 
+      const selectedActivity = this.gm.selectedActivity;
+      const periodOptions = this.gm.dataLoader.getPeriodOptions();
+      const days = this.gm.selectedPeriodDays;
+      const periodLabel = IC.GameManager.formatDays(days);
+
+      const plan = this.gm.cultivation.planActivity(ch, selectedActivity, days);
+      const eff = plan.efficiency || this.gm.cultivation.calculateEfficiency(ch, selectedActivity);
+
       const bonusChips = [];
-      if (bt.lifespanGain > 0) {
-        bonusChips.push(`수명 +${bt.lifespanGain}년`);
-      }
+      if (bt.lifespanGain > 0) bonusChips.push(`수명 +${bt.lifespanGain}년`);
       if (bt.statBonuses) {
         Object.keys(bt.statBonuses).forEach((key) => {
           const val = bt.statBonuses[key];
@@ -517,21 +523,36 @@
         });
       }
 
-      const periodBtnsHtml = PERIOD_OPTIONS.map(
-        (opt) => `
+      const btBtnLabel = bt.isAtMaxRealmCap
+        ? '도겁기 9성 극한 도달'
+        : bt.isMajorRealm
+        ? `대경지 돌파 (${bt.nextLabel})`
+        : `성급 승급 (${bt.nextLabel})`;
+
+      const activityBtnsHtml = ACTIVITY_TABS.map(
+        (act) => `
+          <button
+            class="activity-tab-btn ${act.id === selectedActivity ? 'active' : ''}"
+            data-activity="${act.id}"
+            type="button"
+          >
+            <span class="act-hanja">${act.hanja}</span>
+            <span>${act.name}</span>
+          </button>
+        `
+      ).join('');
+
+      const periodBtnsHtml = periodOptions
+        .map(
+          (opt) => `
           <button
             class="period-btn ${opt.days === days ? 'active' : ''}"
             data-days="${opt.days}"
             type="button"
           >${opt.label}</button>
         `
-      ).join('');
-
-      const btBtnLabel = bt.isAtMaxRealmCap
-        ? '도겁기 9성 극한 도달'
-        : bt.isMajorRealm
-        ? `대경지 돌파 (${bt.nextLabel})`
-        : `성급 승급 (${bt.nextLabel})`;
+        )
+        .join('');
 
       const lastSummary = this.gm.lastActionSummary;
       const lastSummaryHtml = lastSummary
@@ -539,9 +560,18 @@
           <div class="action-result-box ${lastSummary.tone || ''}">
             <span class="record-date">${this._escape(lastSummary.date)} · ${this._escape(lastSummary.title)}</span>
             <div>${this._escape(lastSummary.detail)}</div>
+            ${
+              lastSummary.metaLines && lastSummary.metaLines.length
+                ? lastSummary.metaLines
+                    .map((line) => `<div class="action-meta-line">${this._escape(line)}</div>`)
+                    .join('')
+                : ''
+            }
           </div>
         `
         : '';
+
+      const activeCardHtml = this._buildActivityDetailCard(ch, selectedActivity, days, periodLabel, plan, eff);
 
       this.el.panelContent.innerHTML = `
         <div class="panel-header">
@@ -587,73 +617,26 @@
           >${this._escape(btBtnLabel)}</button>
         </div>
 
-        <!-- 기간 선택 바 -->
+        <!-- 4대 수련 활동 & 기간 선택 -->
         <div class="info-box">
           <div class="box-title-row">
-            <span class="section-label">수련 기간 선택</span>
-            <span class="panel-subtitle">선택: ${this._escape(periodLabel)}</span>
+            <span class="section-label">수련 활동 선택</span>
+            <span class="panel-subtitle">기간: ${this._escape(periodLabel)}</span>
           </div>
-          <div class="period-selector">${periodBtnsHtml}</div>
+          <div class="activity-selector">${activityBtnsHtml}</div>
+          <div class="period-selector period-4">${periodBtnsHtml}</div>
         </div>
 
-        <!-- 좌선 수련 (영기 축적) -->
-        <div class="info-box">
-          <div class="box-title-row">
-            <span class="section-label">좌선 수련 (영기 축적)</span>
-            <span class="accent-jade" style="font-size:12px;font-weight:700;">효율 ×${medEff.toFixed(2)}</span>
-          </div>
-          <div class="info-kv-list">
-            <div class="info-kv"><span>일일 영기 흡수</span><strong>+${dailyQi.toLocaleString()} / 일</strong></div>
-            <div class="info-kv"><span>${this._escape(periodLabel)} 예상 획득</span><strong class="accent-jade">+${estQi.toLocaleString()} 영기</strong></div>
-          </div>
-          <button id="btn-meditate" class="btn-jade cult-action-btn" type="button" ${ch.isAlive ? '' : 'disabled'}>
-            좌선 수련 진행 (${this._escape(periodLabel)})
-          </button>
-          <label class="toggle-row">
-            <input id="chk-auto-meditate" type="checkbox" ${this.gm.autoMeditate ? 'checked' : ''} />
-            <span>상단 자동 시간 진행 시 좌선 수련 유지</span>
-          </label>
-        </div>
-
-        <!-- 육체 단련 -->
-        <div class="info-box">
-          <div class="box-title-row">
-            <span class="section-label">육체 단련 (근력 · 체질)</span>
-            <span class="accent-gold" style="font-size:12px;font-weight:700;">효율 ×${bodyProgress.efficiency.toFixed(2)}</span>
-          </div>
-          <div class="exp-row">
-            <div class="exp-row-head">
-              <span>근력 숙련 (현재 ${ch.stats.strength})</span>
-              <strong>${bodyProgress.strengthExp} / ${bodyProgress.strengthNeed}</strong>
-            </div>
-            <div class="vital-track">
-              <div class="vital-fill fill-sp" style="width: ${strPct}%"></div>
-            </div>
-          </div>
-          <div class="exp-row">
-            <div class="exp-row-head">
-              <span>체질 숙련 (현재 ${ch.stats.constitution})</span>
-              <strong>${bodyProgress.constitutionExp} / ${bodyProgress.constitutionNeed}</strong>
-            </div>
-            <div class="vital-track">
-              <div class="vital-fill fill-hp" style="width: ${conPct}%"></div>
-            </div>
-          </div>
-          <div class="info-kv-list">
-            <div class="info-kv"><span>${this._escape(periodLabel)} 단련 예상 / 소모</span><strong>숙련 +${bodyEst.expTotal} · SP -${bodyEst.spCost}</strong></div>
-          </div>
-          <div class="cult-btn-pair">
-            <button id="btn-body-train" class="btn-gold btn-md" type="button" ${ch.isAlive ? '' : 'disabled'}>
-              육체 단련 (${this._escape(periodLabel)})
-            </button>
-            <button id="btn-rest" class="btn-ink btn-md" type="button" ${ch.isAlive ? '' : 'disabled'}>
-              조식 휴양 (3일)
-            </button>
-          </div>
-        </div>
+        ${activeCardHtml}
       `;
 
       // Bind dynamic cultivation events
+      this.el.panelContent.querySelectorAll('.activity-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.gm.setSelectedActivity(btn.dataset.activity);
+        });
+      });
+
       this.el.panelContent.querySelectorAll('.period-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const pickedDays = Number(btn.dataset.days) || 10;
@@ -665,23 +648,26 @@
       if (btBtn) {
         btBtn.addEventListener('click', () => {
           const res = this.gm.attemptBreakthrough();
-          if (!res.ok) {
-            this.showToast(res.error);
-          } else if (res.summaryText) {
-            this.showToast(res.summaryText);
-          }
+          if (!res.ok) this.showToast(res.error);
+          else if (res.summaryText) this.showToast(res.summaryText);
         });
       }
 
-      const medBtn = document.getElementById('btn-meditate');
-      if (medBtn) {
-        medBtn.addEventListener('click', () => {
-          const res = this.gm.performMeditation();
-          if (!res.ok) {
-            this.showToast(res.error);
-          } else if (res.summaryText) {
-            this.showToast(res.summaryText);
-          }
+      const runBtn = document.getElementById('btn-run-activity');
+      if (runBtn) {
+        runBtn.addEventListener('click', () => {
+          const res = this.gm.performActivity(selectedActivity, days);
+          if (!res.ok) this.showToast(res.error);
+          else if (res.summaryText) this.showToast(res.summaryText);
+        });
+      }
+
+      const restBtn = document.getElementById('btn-rest');
+      if (restBtn) {
+        restBtn.addEventListener('click', () => {
+          const res = this.gm.performRest(10);
+          if (!res.ok) this.showToast(res.error);
+          else if (res.summaryText) this.showToast(res.summaryText);
         });
       }
 
@@ -691,31 +677,180 @@
           this.gm.setAutoMeditate(autoChk.checked);
         });
       }
-
-      const bodyBtn = document.getElementById('btn-body-train');
-      if (bodyBtn) {
-        bodyBtn.addEventListener('click', () => {
-          const res = this.gm.performBodyTraining();
-          if (!res.ok) {
-            this.showToast(res.error);
-          } else if (res.summaryText) {
-            this.showToast(res.summaryText);
-          }
-        });
-      }
-
-      const restBtn = document.getElementById('btn-rest');
-      if (restBtn) {
-        restBtn.addEventListener('click', () => {
-          const res = this.gm.performRest(3);
-          if (!res.ok) {
-            this.showToast(res.error);
-          } else if (res.summaryText) {
-            this.showToast(res.summaryText);
-          }
-        });
-      }
     }
+
+    _buildActivityDetailCard(ch, activityType, days, periodLabel, plan, eff) {
+      const actMeta = ACTIVITY_TABS.find((a) => a.id === activityType) || ACTIVITY_TABS[0];
+      const exp = plan.expectedGrowth || {};
+      const actBase = plan.actualBaseGrowth || {};
+
+      let progressHtml = '';
+      let expectedLines = '';
+
+      if (activityType === 'meditate') {
+        const eqInt = ch.getEquippedInternal();
+        const def = eqInt ? this.gm.dataLoader.getInternalTechnique(eqInt.id) : null;
+        const stage = eqInt ? this.gm.dataLoader.getMasteryStage(eqInt.level) : null;
+        const pct = stage && stage.requiredExp ? Math.min(100, Math.floor((eqInt.exp / stage.requiredExp) * 100)) : 100;
+        const expText = stage && stage.requiredExp ? `${eqInt.exp} / ${stage.requiredExp}` : '화경 달성';
+
+        progressHtml = `
+          <div class="exp-row">
+            <div class="exp-row-head">
+              <span>장착 심법: ${this._escape(def ? def.name : '-')} (${this._escape(stage ? stage.name : '')})</span>
+              <strong>${expText}</strong>
+            </div>
+            <div class="vital-track"><div class="vital-fill fill-qi" style="width: ${pct}%"></div></div>
+          </div>
+        `;
+        expectedLines = `
+          <div class="info-kv"><span>${this._escape(periodLabel)} 예상 성장</span><strong class="accent-jade">영기 +${(exp.qi || 0).toLocaleString()} · 심법 숙련 +${(exp.internalExp || 0).toLocaleString()}</strong></div>
+          <div class="info-kv"><span>예상 자원 소모</span><strong>없음 (기혈·진기·체력 회복)</strong></div>
+        `;
+      } else if (activityType === 'body_train') {
+        const bp = this.gm.cultivation.getBodyProgressInfo(ch);
+        const strPct = Math.min(100, Math.floor((bp.strengthExp / bp.strengthNeed) * 100));
+        const conPct = Math.min(100, Math.floor((bp.constitutionExp / bp.constitutionNeed) * 100));
+        progressHtml = `
+          <div class="exp-row">
+            <div class="exp-row-head"><span>근력 숙련 (현재 ${ch.stats.strength})</span><strong>${bp.strengthExp} / ${bp.strengthNeed}</strong></div>
+            <div class="vital-track"><div class="vital-fill fill-sp" style="width: ${strPct}%"></div></div>
+          </div>
+          <div class="exp-row">
+            <div class="exp-row-head"><span>체질 숙련 (현재 ${ch.stats.constitution})</span><strong>${bp.constitutionExp} / ${bp.constitutionNeed}</strong></div>
+            <div class="vital-track"><div class="vital-fill fill-hp" style="width: ${conPct}%"></div></div>
+          </div>
+        `;
+        expectedLines = `
+          <div class="info-kv"><span>${this._escape(periodLabel)} 예상 성장</span><strong class="accent-gold">근골 숙련 +${(exp.bodyExp || 0).toLocaleString()} · 보조 영기 +${(exp.passiveQi || 0).toLocaleString()}</strong></div>
+          <div class="info-kv"><span>예상 자원 소모</span><strong>SP -${plan.expectedSpCost}</strong></div>
+        `;
+      } else if (activityType === 'martial_train') {
+        const eqMar = ch.getEquippedMartial();
+        const def = eqMar ? this.gm.dataLoader.getMartialTechnique(eqMar.id) : null;
+        const stage = eqMar ? this.gm.dataLoader.getMasteryStage(eqMar.level) : null;
+        const pct = stage && stage.requiredExp ? Math.min(100, Math.floor((eqMar.exp / stage.requiredExp) * 100)) : 100;
+        const expText = stage && stage.requiredExp ? `${eqMar.exp} / ${stage.requiredExp}` : '화경 달성';
+        const pMeta = def && IC.Character.STAT_META[def.primaryStat] ? IC.Character.STAT_META[def.primaryStat].name : '근력';
+        const sMeta = def && IC.Character.STAT_META[def.secondaryStat] ? IC.Character.STAT_META[def.secondaryStat].name : '신식';
+
+        progressHtml = `
+          <div class="exp-row">
+            <div class="exp-row-head">
+              <span>장착 무공: ${this._escape(def ? def.name : '-')} (${this._escape(stage ? stage.name : '')})</span>
+              <strong>${expText}</strong>
+            </div>
+            <div class="vital-track"><div class="vital-fill fill-mp" style="width: ${pct}%"></div></div>
+          </div>
+        `;
+        expectedLines = `
+          <div class="info-kv"><span>${this._escape(periodLabel)} 예상 성장</span><strong class="accent-jade">무공 숙련 +${(exp.martialExp || 0).toLocaleString()} · ${pMeta}/${sMeta} 숙련 +${(exp.statExp || 0).toLocaleString()}</strong></div>
+          <div class="info-kv"><span>예상 자원 소모</span><strong>SP -${plan.expectedSpCost}, MP -${plan.expectedMpCost}</strong></div>
+        `;
+      } else if (activityType === 'comprehend') {
+        const cp = this.gm.cultivation.getComprehendProgressInfo(ch);
+        const compPct = Math.min(100, Math.floor((cp.comprehensionExp / cp.comprehensionNeed) * 100));
+        const mindPct = Math.min(100, Math.floor((cp.mindsetExp / cp.mindsetNeed) * 100));
+        progressHtml = `
+          <div class="exp-row">
+            <div class="exp-row-head"><span>오성 숙련 (현재 ${ch.stats.comprehension})</span><strong>${cp.comprehensionExp} / ${cp.comprehensionNeed}</strong></div>
+            <div class="vital-track"><div class="vital-fill fill-qi" style="width: ${compPct}%"></div></div>
+          </div>
+          <div class="exp-row">
+            <div class="exp-row-head"><span>심경 숙련 (현재 ${ch.stats.mindset})</span><strong>${cp.mindsetExp} / ${cp.mindsetNeed}</strong></div>
+            <div class="vital-track"><div class="vital-fill fill-mp" style="width: ${mindPct}%"></div></div>
+          </div>
+        `;
+        expectedLines = `
+          <div class="info-kv"><span>${this._escape(periodLabel)} 예상 성장</span><strong class="accent-jade">오성 +${(exp.comprehensionExp || 0).toLocaleString()} · 심경 +${(exp.mindsetExp || 0).toLocaleString()} · 대오 기회</strong></div>
+          <div class="info-kv"><span>예상 자원 소모</span><strong>MP -${plan.expectedMpCost}, SP -${plan.expectedSpCost}</strong></div>
+        `;
+      }
+
+      // Partial-period resource or lifespan warning notice
+      let noticeHtml = '';
+      if (!plan.canRun && plan.blockedReason === 'resource') {
+        noticeHtml = `<div class="plan-notice danger">${this._escape(plan.error)}</div>`;
+      } else if (plan.willDieDuringSession) {
+        noticeHtml = `<div class="plan-notice danger">주의: 잔여 수명(${plan.remainingLifespanDays}일)이 선택 기간보다 적어 ${plan.actualDays}일 진행 후 수명이 다합니다.</div>`;
+      } else if (plan.stoppedByResource) {
+        const actualCostParts = [];
+        if (plan.actualSpCost > 0) actualCostParts.push(`SP -${plan.actualSpCost}`);
+        if (plan.actualMpCost > 0) actualCostParts.push(`MP -${plan.actualMpCost}`);
+        noticeHtml = `
+          <div class="plan-notice warning">
+            <strong>부분 진행 예고:</strong> ${this._escape(plan.resourceShortageReason)}<br />
+            실제 진행: <strong>${plan.actualDays}일</strong> · 실제 소모: <strong>${actualCostParts.join(', ') || '없음'}</strong>
+          </div>
+        `;
+      }
+
+      const breakdownChips = (eff.breakdown || [])
+        .map(
+          (b) => `
+          <span class="eff-chip" title="${this._escape(b.detail || '')}">
+            ${this._escape(b.label)} <strong>${this._escape(b.text)}</strong>
+          </span>
+        `
+        )
+        .join('');
+
+      const runBtnLabel =
+        plan.canRun && plan.actualDays < days
+          ? `${actMeta.name} 부분 진행 (${plan.actualDays}일)`
+          : `${actMeta.name} 시작 (${periodLabel})`;
+
+      const autoMedToggleHtml =
+        activityType === 'meditate'
+          ? `
+            <label class="toggle-row">
+              <input id="chk-auto-meditate" type="checkbox" ${this.gm.autoMeditate ? 'checked' : ''} />
+              <span>상단 자동 시간 진행 시 좌선 수련 유지</span>
+            </label>
+          `
+          : '';
+
+      // Avoid unused warning while keeping actBase accessible for future debug
+      void actBase;
+
+      return `
+        <div class="info-box">
+          <div class="box-title-row">
+            <span class="section-label">${actMeta.name} (${actMeta.hanja})</span>
+            <span class="accent-jade" style="font-size:12px;font-weight:700;">총 효율 ×${eff.totalMultiplier.toFixed(2)}</span>
+          </div>
+
+          ${progressHtml}
+
+          <div class="info-kv-list">
+            ${expectedLines}
+          </div>
+
+          <div class="eff-breakdown">
+            <span class="eff-breakdown-title">효율 구성 (Breakdown)</span>
+            <div class="eff-chip-list">${breakdownChips}</div>
+          </div>
+
+          ${noticeHtml}
+
+          <div class="cult-btn-pair">
+            <button
+              id="btn-run-activity"
+              class="${activityType === 'meditate' || activityType === 'comprehend' ? 'btn-jade' : 'btn-gold'} btn-md"
+              type="button"
+              ${ch.isAlive && plan.canRun ? '' : 'disabled'}
+            >${this._escape(runBtnLabel)}</button>
+            <button id="btn-rest" class="btn-ink btn-md" type="button" ${ch.isAlive ? '' : 'disabled'}>
+              조식 휴양 (10일)
+            </button>
+          </div>
+
+          ${autoMedToggleHtml}
+        </div>
+      `;
+    }
+
+    // ---------- Character Tab (v0.2: includes Owned Internals & Martials + Mastery & Equip) ----------
 
     _renderCharacterTab(ch) {
       const realmInfo = ch.getRealmInfo(this.gm.dataLoader);
@@ -723,9 +858,84 @@
       const talent = ch.getTalentInfo(this.gm.dataLoader);
       const reqQi = ch.getRequiredQi(this.gm.dataLoader);
       const qiInfo = this._getQiDisplay(ch, reqQi);
-      const eff = ch.getCultivationEfficiency(this.gm.dataLoader);
-
+      const medEff = this.gm.cultivation.calculateEfficiency(ch, 'meditate');
       const maxStatScale = Math.max(25, ...Object.values(ch.stats));
+
+      const internalsHtml = ch.techniques.internals
+        .map((entry) => {
+          const def = this.gm.dataLoader.getInternalTechnique(entry.id);
+          if (!def) return '';
+          const stage = this.gm.dataLoader.getMasteryStage(entry.level);
+          const isEquipped = ch.techniques.activeInternalId === entry.id;
+          const pct = stage.requiredExp ? Math.min(100, Math.floor((entry.exp / stage.requiredExp) * 100)) : 100;
+          const expLabel = stage.requiredExp ? `${entry.exp} / ${stage.requiredExp}` : '화경';
+          const isMatch =
+            rootInfo.element && def.elementId !== 'neutral' && def.elementId === rootInfo.element.id;
+          const bonusPct = Math.round(((def.baseMultiplier || 1) * (1 + (stage.efficiencyBonus || 0)) - 1) * 100);
+
+          return `
+            <div class="tech-card ${isEquipped ? 'equipped' : ''}">
+              <div class="tech-card-head">
+                <div>
+                  <strong class="tech-name">${this._escape(def.name)}</strong>
+                  <span class="tech-stage-pill">${this._escape(stage.name)}</span>
+                  ${isMatch ? '<span class="tech-affinity-pill">영근 친화 +15%</span>' : ''}
+                </div>
+                ${
+                  isEquipped
+                    ? '<span class="tech-equipped-tag">장착 중</span>'
+                    : `<button class="btn-ink btn-xs btn-equip-internal" data-id="${this._escape(entry.id)}" type="button" ${ch.isAlive ? '' : 'disabled'}>장착</button>`
+                }
+              </div>
+              <div class="exp-row">
+                <div class="exp-row-head">
+                  <span>효율 보정 +${bonusPct}%</span>
+                  <strong>${expLabel}</strong>
+                </div>
+                <div class="vital-track"><div class="vital-fill fill-qi" style="width: ${pct}%"></div></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const martialsHtml = ch.techniques.martials
+        .map((entry) => {
+          const def = this.gm.dataLoader.getMartialTechnique(entry.id);
+          if (!def) return '';
+          const stage = this.gm.dataLoader.getMasteryStage(entry.level);
+          const isEquipped = ch.techniques.activeMartialId === entry.id;
+          const pct = stage.requiredExp ? Math.min(100, Math.floor((entry.exp / stage.requiredExp) * 100)) : 100;
+          const expLabel = stage.requiredExp ? `${entry.exp} / ${stage.requiredExp}` : '화경';
+          const pName = IC.Character.STAT_META[def.primaryStat] ? IC.Character.STAT_META[def.primaryStat].name : '';
+          const sName = IC.Character.STAT_META[def.secondaryStat] ? IC.Character.STAT_META[def.secondaryStat].name : '';
+          const bonusPct = Math.round(((def.baseMultiplier || 1) * (1 + (stage.efficiencyBonus || 0)) - 1) * 100);
+
+          return `
+            <div class="tech-card ${isEquipped ? 'equipped' : ''}">
+              <div class="tech-card-head">
+                <div>
+                  <strong class="tech-name">${this._escape(def.name)}</strong>
+                  <span class="tech-stage-pill">${this._escape(stage.name)}</span>
+                  <span class="destiny-hanja">${pName}·${sName}</span>
+                </div>
+                ${
+                  isEquipped
+                    ? '<span class="tech-equipped-tag">장착 중</span>'
+                    : `<button class="btn-ink btn-xs btn-equip-martial" data-id="${this._escape(entry.id)}" type="button" ${ch.isAlive ? '' : 'disabled'}>장착</button>`
+                }
+              </div>
+              <div class="exp-row">
+                <div class="exp-row-head">
+                  <span>연마 보정 +${bonusPct}%</span>
+                  <strong>${expLabel}</strong>
+                </div>
+                <div class="vital-track"><div class="vital-fill fill-mp" style="width: ${pct}%"></div></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
 
       this.el.panelContent.innerHTML = `
         <div class="panel-header">
@@ -734,14 +944,15 @@
         </div>
 
         <div class="info-box gold-frame">
-          <span class="section-label">경지 및 선천 자질</span>
+          <span class="section-label">경지 및 기본 상태</span>
           <div class="info-kv-list">
             <div class="info-kv"><span>도호</span><strong>${this._escape(ch.name)}</strong></div>
             <div class="info-kv"><span>현재 경지</span><strong class="accent-gold">${this._escape(realmInfo.label)}</strong></div>
             <div class="info-kv"><span>영기 진척도</span><strong class="accent-jade">${this._escape(qiInfo.detailText)} (${qiInfo.pct}%)${qiInfo.ready ? '<span class="qi-ready-tag">충만</span>' : ''}</strong></div>
-            <div class="info-kv"><span>나이 / 수명</span><strong>${ch.ageYears}세 / ${ch.lifespan}세 (잔여 ${ch.getRemainingLifespan()}년)</strong></div>
+            <div class="info-kv"><span>나이 / 수명</span><strong>${ch.ageYears}세 / ${ch.lifespan}세 (잔여 ${ch.getRemainingLifespan()}년 · ${ch.getRemainingLifespanDays().toLocaleString()}일)</strong></div>
+            <div class="info-kv"><span>기혈 / 진기 / 체력</span><strong>${ch.hp}/${ch.maxHp} · ${ch.mp}/${ch.maxMp} · ${ch.sp}/${ch.maxSp}</strong></div>
             <div class="info-kv"><span>보유 영석</span><strong class="accent-gold">${ch.spiritStones.toLocaleString()} 영석</strong></div>
-            <div class="info-kv"><span>수련 효율 배율</span><strong class="accent-jade">×${eff.toFixed(2)}</strong></div>
+            <div class="info-kv"><span>좌선 종합 효율</span><strong class="accent-jade">×${medEff.totalMultiplier.toFixed(2)}</strong></div>
           </div>
           <p class="destiny-desc">${this._escape(realmInfo.realm ? realmInfo.realm.description : '')}</p>
         </div>
@@ -774,13 +985,21 @@
           <div class="effect-highlight">${this._escape(talent ? talent.effectsText : '')}</div>
         </div>
 
+        <!-- 보유 심법 & 무공 숙련도 -->
+        <div class="info-box">
+          <span class="section-label">보유 심법 (장착 심법만 수련 효과 적용)</span>
+          <div class="tech-list">${internalsHtml}</div>
+          <span class="section-label" style="margin-top:6px;">보유 무공 (장착 무공만 연마 효과 적용)</span>
+          <div class="tech-list">${martialsHtml}</div>
+        </div>
+
         <div class="info-box">
           <span class="section-label">8대 핵심 능력치</span>
           <div class="stats-grid">${this._buildStatsGridHtml(ch.stats, maxStatScale)}</div>
         </div>
 
         <div class="info-box">
-          <span class="section-label">저장 및 데이터 관리</span>
+          <span class="section-label">저장 및 데이터 관리 (v0.2.0)</span>
           <div class="action-btn-row">
             <button id="btn-panel-save" class="btn-jade btn-sm" type="button">수동 저장</button>
             <button id="btn-export-save" class="btn-ink btn-sm" type="button">백업 내보내기 (JSON)</button>
@@ -790,6 +1009,27 @@
         </div>
       `;
 
+      // Bind equip buttons
+      this.el.panelContent.querySelectorAll('.btn-equip-internal').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.id;
+          if (this.gm.equipInternal(id)) {
+            const def = this.gm.dataLoader.getInternalTechnique(id);
+            this.showToast(`[${def ? def.name : id}] 심법을 장착했습니다.`);
+          }
+        });
+      });
+
+      this.el.panelContent.querySelectorAll('.btn-equip-martial').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.id;
+          if (this.gm.equipMartial(id)) {
+            const def = this.gm.dataLoader.getMartialTechnique(id);
+            this.showToast(`[${def ? def.name : id}] 무공을 장착했습니다.`);
+          }
+        });
+      });
+
       const saveBtn = document.getElementById('btn-panel-save');
       const exportBtn = document.getElementById('btn-export-save');
       const importBtn = document.getElementById('btn-import-save');
@@ -798,7 +1038,7 @@
       if (saveBtn) {
         saveBtn.addEventListener('click', () => {
           const res = this.gm.saveCurrentGame();
-          this.showToast(res.ok ? '현재 수련 상태가 저장되었습니다.' : res.error);
+          this.showToast(res.ok ? '현재 수련 상태가 저장되었습니다 (v0.2.0).' : res.error);
         });
       }
 
@@ -809,12 +1049,12 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `seondorok_backup_${ch.name}.json`;
+          a.download = `seondorok_v02_backup_${ch.name}.json`;
           document.body.appendChild(a);
           a.click();
           a.remove();
           URL.revokeObjectURL(url);
-          this.showToast('백업 JSON 파일을 내려받았습니다.');
+          this.showToast('v0.2 백업 JSON 파일을 내려받았습니다.');
         });
       }
 
@@ -958,7 +1198,7 @@
       this.el.toastContainer.appendChild(node);
       global.setTimeout(() => {
         node.remove();
-      }, 2800);
+      }, 3000);
     }
 
     _escape(str) {

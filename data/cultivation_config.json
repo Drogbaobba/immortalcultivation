@@ -1,0 +1,118 @@
+{
+  "timeRules": {
+    "daysPerMonth": 30,
+    "monthsPerYear": 12,
+    "daysPerYear": 360
+  },
+  "periods": [
+    { "days": 10, "label": "10일" },
+    { "days": 30, "label": "30일" },
+    { "days": 100, "label": "100일" },
+    { "days": 360, "label": "1년" }
+  ],
+  "defaultLocationId": "qingyun_hut",
+  "locations": [
+    {
+      "id": "qingyun_hut",
+      "name": "청운산 초가집 · 수련처",
+      "qiDensity": 1.0,
+      "description": "고요한 산중 수련처. 천지 영기가 평온하고 고르게 흐른다."
+    }
+  ],
+  "efficiency": {
+    "rootAffinityMatchBonus": 0.15,
+    "realmBonusPerIndex": 0.05,
+    "comprehensionStatWeight": 0.015,
+    "constitutionStatWeight": 0.012,
+    "condition": {
+      "healthyThreshold": 0.8,
+      "healthyBonus": 1.05,
+      "lowHpThreshold": 0.35,
+      "lowHpPenalty": 0.85,
+      "lowSpThreshold": 0.25,
+      "lowSpPenalty": 0.9,
+      "highMindsetThreshold": 18,
+      "highMindsetBonus": 1.06
+    }
+  },
+  "activities": {
+    "meditate": {
+      "id": "meditate",
+      "name": "좌선",
+      "hanja": "坐禪",
+      "animationState": "meditate",
+      "qiBaseScale": 0.045,
+      "qiMinBasePerDay": 4.0,
+      "qiPowerWeight": 0.025,
+      "internalExpPerDay": 3.4,
+      "spCostPerDay": 0,
+      "mpCostPerDay": 0,
+      "hpRecoverRatioPerDay": 0.04,
+      "mpRecoverRatioPerDay": 0.08,
+      "spRecoverRatioPerDay": 0.05,
+      "qiOverflowCapRatio": 1.15,
+      "insightBaseChance": 0.05,
+      "insightCompWeight": 0.006,
+      "insightFortuneWeight": 0.005,
+      "insightMaxChance": 0.35,
+      "insightBonusRatio": 0.25
+    },
+    "body_train": {
+      "id": "body_train",
+      "name": "육체 단련",
+      "hanja": "鍛體",
+      "animationState": "body_train",
+      "expPerDay": 4.2,
+      "strengthShare": 0.95,
+      "constitutionShare": 1.05,
+      "spCostPerDay": 0.45,
+      "mpCostPerDay": 0,
+      "passiveQiRatio": 0.15,
+      "expFormulaBase": 32,
+      "expFormulaPerStat": 6.5,
+      "temperingChance100": 0.22,
+      "temperingChance360": 0.45
+    },
+    "martial_train": {
+      "id": "martial_train",
+      "name": "무공 연마",
+      "hanja": "練武",
+      "animationState": "martial_train",
+      "martialExpPerDay": 4.0,
+      "statExpPerDay": 2.6,
+      "primaryShare": 0.65,
+      "secondaryShare": 0.35,
+      "spCostPerDay": 0.35,
+      "mpCostPerDay": 0.2,
+      "passiveQiRatio": 0.08,
+      "expFormulaBase": 34,
+      "expFormulaPerStat": 6.5,
+      "epiphanyChance": 0.14,
+      "epiphanyBonusRatio": 0.25
+    },
+    "comprehend": {
+      "id": "comprehend",
+      "name": "오도",
+      "hanja": "悟道",
+      "animationState": "comprehend",
+      "comprehensionExpPerDay": 3.4,
+      "mindsetExpPerDay": 3.8,
+      "spCostPerDay": 0.1,
+      "mpCostPerDay": 0.35,
+      "passiveQiRatio": 0.2,
+      "expFormulaBase": 40,
+      "expFormulaPerStat": 7.5,
+      "epiphanyBaseChance": 0.08,
+      "epiphanyCompWeight": 0.005,
+      "epiphanyFortuneWeight": 0.005,
+      "epiphanyMaxChance": 0.38,
+      "epiphanyBonusRatio": 0.35
+    }
+  },
+  "rest": {
+    "defaultDays": 10,
+    "hpRecoverRatioPerDay": 0.22,
+    "mpRecoverRatioPerDay": 0.22,
+    "spRecoverRatioPerDay": 0.38
+  }
+}

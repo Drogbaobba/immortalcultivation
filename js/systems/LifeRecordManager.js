@@ -1,5 +1,5 @@
 /**
- * LifeRecordManager: records character life milestones and archives permanent records
+ * LifeRecordManager: records deduplicated life milestones and archives permanent records
  * when a cultivator passes away or retires.
  */
 (function (global) {
@@ -13,9 +13,9 @@
       this.dataLoader = dataLoader;
     }
 
-    log(character, dateText, text, type = 'normal') {
-      if (!character) return;
-      character.addRecord(dateText, text, type);
+    log(character, dateText, text, type = 'normal', dedupKey = null) {
+      if (!character) return false;
+      return character.addRecord(dateText, text, type, dedupKey);
     }
 
     buildSummary(character, finalDateText, statusOverride = null) {
@@ -41,6 +41,8 @@
         status,
         totalMeditationDays: tp.totalMeditationDays || 0,
         totalBodyDays: tp.totalBodyDays || 0,
+        totalMartialDays: tp.totalMartialDays || 0,
+        totalComprehendDays: tp.totalComprehendDays || 0,
         breakthroughCount: tp.breakthroughCount || 0,
         realmBreakthroughCount: tp.realmBreakthroughCount || 0,
         highlights: character.records.filter((r) => r.type === 'milestone').slice(0, 6)

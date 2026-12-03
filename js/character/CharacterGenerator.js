@@ -93,6 +93,13 @@
 
     createCharacter(name, candidate, dateText) {
       const cleanName = (name || '').trim() || this.generateRandomName();
+      const loc = this.dataLoader.getLocation('qingyun_hut');
+      const internals = [{ id: 'qingyun_breath', level: 0, exp: 0 }];
+      const elementInternal = this.dataLoader.getInternalByElement(candidate.element.id);
+      if (elementInternal && elementInternal.id !== 'qingyun_breath') {
+        internals.push({ id: elementInternal.id, level: 0, exp: 0 });
+      }
+
       const character = new IC.Character({
         name: cleanName,
         stats: { ...candidate.stats },
@@ -108,13 +115,26 @@
         ageExtraDays: 0,
         lifespan: candidate.lifespan,
         spiritStones: candidate.spiritStones,
-        location: '청운산 초가집 · 수련처'
+        resources: { spiritStones: candidate.spiritStones },
+        items: [],
+        locationId: loc.id,
+        location: loc.name,
+        techniques: {
+          internals,
+          martials: [
+            { id: 'qingyun_sword', level: 0, exp: 0 },
+            { id: 'iron_palm', level: 0, exp: 0 }
+          ],
+          activeInternalId: 'qingyun_breath',
+          activeMartialId: 'qingyun_sword'
+        }
       });
 
       character.addRecord(
         dateText,
         `${cleanName}, ${candidate.grade.name} ${candidate.element.name}과 [${candidate.talent.name}] 천부를 품고 선도의 길에 첫발을 내디뎠다.`,
-        'milestone'
+        'milestone',
+        'origin_debut'
       );
 
       return character;

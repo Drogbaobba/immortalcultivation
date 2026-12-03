@@ -167,6 +167,63 @@
         { id: 'longevity_body', name: '장수 체질', hanja: '長壽體質', weight: 20, color: '#81c784', description: '선천적으로 기혈이 충만하여 남들보다 긴 세월을 누리며 수련할 수 있다.', effectsText: '체질 +3, 초기 수명 +30년, 육체 단련 효율 +15%', statBonus: { constitution: 3 }, lifespanBonus: 30, startingStonesBonus: 0, modifiers: { bodyTrainingRate: 1.15 } },
         { id: 'fortunate_destiny', name: '기연 체질', hanja: '機緣體質', weight: 20, color: '#ce93d8', description: '하늘의 복록을 품고 태어나 뜻밖의 영약과 보물을 자주 마주한다.', effectsText: '기연 +5, 심경 +1, 초기 영석 +20', statBonus: { fortune: 5, mindset: 1 }, lifespanBonus: 0, startingStonesBonus: 20, modifiers: { fortuneEventBonus: 1.25 } }
       ]
+    },
+    techniques: {
+      masteryStages: [
+        { level: 0, name: '입문', hanja: '入門', requiredExp: 100, efficiencyBonus: 0.0 },
+        { level: 1, name: '소성', hanja: '小成', requiredExp: 250, efficiencyBonus: 0.12 },
+        { level: 2, name: '대성', hanja: '大成', requiredExp: 550, efficiencyBonus: 0.26 },
+        { level: 3, name: '원만', hanja: '圓滿', requiredExp: 1100, efficiencyBonus: 0.45 },
+        { level: 4, name: '화경', hanja: '化境', requiredExp: null, efficiencyBonus: 0.7 }
+      ],
+      internals: [
+        { id: 'qingyun_breath', name: '청운 토납결', hanja: '靑雲吐納訣', elementId: 'neutral', grade: '입문', baseMultiplier: 1.0, description: '청운산에서 전해지는 평온한 기초 호흡 심법. 속성 제약 없이 안정적으로 영기를 끌어들인다.' },
+        { id: 'metal_sword_sutra', name: '금강 검심결', hanja: '金剛劍心訣', elementId: 'metal', grade: '초급', baseMultiplier: 1.05, description: '예리한 금기를 단전에 응집시키는 심법. 금영근 수행자가 수련하면 시너지가 크게 오른다.' },
+        { id: 'wood_spring_sutra', name: '청목 장춘결', hanja: '靑木長春訣', elementId: 'wood', grade: '초급', baseMultiplier: 1.05, description: '초목의 생기처럼 부드럽게 영기를 순환시키는 심법. 목영근과 높은 친화력을 보인다.' },
+        { id: 'water_mirror_sutra', name: '수경 청심결', hanja: '水鏡淸心訣', elementId: 'water', grade: '초급', baseMultiplier: 1.05, description: '맑은 수면처럼 심경을 가라앉혀 영기를 정련하는 심법. 수영근 수행자에게 적합하다.' },
+        { id: 'fire_furnace_sutra', name: '적염 단화결', hanja: '赤炎丹火訣', elementId: 'fire', grade: '초급', baseMultiplier: 1.05, description: '뜨거운 화기로 단전을 달구어 영기를 빠르게 정련하는 심법. 화영근과 탁월하게 어우러진다.' },
+        { id: 'earth_mountain_sutra', name: '후토 진산결', hanja: '厚土鎭山訣', elementId: 'earth', grade: '초급', baseMultiplier: 1.05, description: '태산처럼 묵직하게 기운을 쌓아 올리는 심법. 토영근 수행자의 수련 효율을 크게 높인다.' }
+      ],
+      martials: [
+        { id: 'qingyun_sword', name: '기초 청운검결', hanja: '基礎靑雲劍訣', grade: '입문', primaryStat: 'strength', secondaryStat: 'divineSense', baseMultiplier: 1.0, description: '구름의 흐름을 본뜬 입문 검술. 연마를 거듭하면 근력과 신식이 함께 정교해진다.' },
+        { id: 'iron_palm', name: '철신 장법', hanja: '鐵身掌法', grade: '초급', primaryStat: 'constitution', secondaryStat: 'strength', baseMultiplier: 1.04, description: '강건한 기혈을 손바닥에 싣는 권장 무공. 체질과 근력을 균형 있게 단련한다.' }
+      ]
+    },
+    cultivationConfig: {
+      timeRules: { daysPerMonth: 30, monthsPerYear: 12, daysPerYear: 360 },
+      periods: [
+        { days: 10, label: '10일' },
+        { days: 30, label: '30일' },
+        { days: 100, label: '100일' },
+        { days: 360, label: '1년' }
+      ],
+      defaultLocationId: 'qingyun_hut',
+      locations: [
+        { id: 'qingyun_hut', name: '청운산 초가집 · 수련처', qiDensity: 1.0, description: '고요한 산중 수련처. 천지 영기가 평온하고 고르게 흐른다.' }
+      ],
+      efficiency: {
+        rootAffinityMatchBonus: 0.15,
+        realmBonusPerIndex: 0.05,
+        comprehensionStatWeight: 0.015,
+        constitutionStatWeight: 0.012,
+        condition: {
+          healthyThreshold: 0.8,
+          healthyBonus: 1.05,
+          lowHpThreshold: 0.35,
+          lowHpPenalty: 0.85,
+          lowSpThreshold: 0.25,
+          lowSpPenalty: 0.9,
+          highMindsetThreshold: 18,
+          highMindsetBonus: 1.06
+        }
+      },
+      activities: {
+        meditate: { id: 'meditate', name: '좌선', hanja: '坐禪', animationState: 'meditate', qiBaseScale: 0.045, qiMinBasePerDay: 4.0, qiPowerWeight: 0.025, internalExpPerDay: 3.4, spCostPerDay: 0, mpCostPerDay: 0, hpRecoverRatioPerDay: 0.04, mpRecoverRatioPerDay: 0.08, spRecoverRatioPerDay: 0.05, qiOverflowCapRatio: 1.15, insightBaseChance: 0.05, insightCompWeight: 0.006, insightFortuneWeight: 0.005, insightMaxChance: 0.35, insightBonusRatio: 0.25 },
+        body_train: { id: 'body_train', name: '육체 단련', hanja: '鍛體', animationState: 'body_train', expPerDay: 4.2, strengthShare: 0.95, constitutionShare: 1.05, spCostPerDay: 0.45, mpCostPerDay: 0, passiveQiRatio: 0.15, expFormulaBase: 32, expFormulaPerStat: 6.5, temperingChance100: 0.22, temperingChance360: 0.45 },
+        martial_train: { id: 'martial_train', name: '무공 연마', hanja: '練武', animationState: 'martial_train', martialExpPerDay: 4.0, statExpPerDay: 2.6, primaryShare: 0.65, secondaryShare: 0.35, spCostPerDay: 0.35, mpCostPerDay: 0.2, passiveQiRatio: 0.08, expFormulaBase: 34, expFormulaPerStat: 6.5, epiphanyChance: 0.14, epiphanyBonusRatio: 0.25 },
+        comprehend: { id: 'comprehend', name: '오도', hanja: '悟道', animationState: 'comprehend', comprehensionExpPerDay: 3.4, mindsetExpPerDay: 3.8, spCostPerDay: 0.1, mpCostPerDay: 0.35, passiveQiRatio: 0.2, expFormulaBase: 40, expFormulaPerStat: 7.5, epiphanyBaseChance: 0.08, epiphanyCompWeight: 0.005, epiphanyFortuneWeight: 0.005, epiphanyMaxChance: 0.38, epiphanyBonusRatio: 0.35 }
+      },
+      rest: { defaultDays: 10, hpRecoverRatioPerDay: 0.22, mpRecoverRatioPerDay: 0.22, spRecoverRatioPerDay: 0.38 }
     }
   };
 })(window);

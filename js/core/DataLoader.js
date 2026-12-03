@@ -12,6 +12,8 @@
       this.realmsData = null;
       this.rootsData = null;
       this.talentsData = null;
+      this.techniquesData = null;
+      this.cultivationConfig = null;
       this.loadedFrom = 'none';
     }
 
@@ -20,14 +22,18 @@
 
       if (canFetch) {
         try {
-          const [realms, roots, talents] = await Promise.all([
+          const [realms, roots, talents, techniques, cultivationConfig] = await Promise.all([
             this._fetchJson('data/realms.json'),
             this._fetchJson('data/roots.json'),
-            this._fetchJson('data/talents.json')
+            this._fetchJson('data/talents.json'),
+            this._fetchJson('data/techniques.json'),
+            this._fetchJson('data/cultivation_config.json')
           ]);
           this.realmsData = realms;
           this.rootsData = roots;
           this.talentsData = talents;
+          this.techniquesData = techniques;
+          this.cultivationConfig = cultivationConfig;
           this.loadedFrom = 'json';
           return true;
         } catch (err) {
@@ -42,6 +48,8 @@
       this.realmsData = this._deepClone(IC.LOCAL_DATA.realms);
       this.rootsData = this._deepClone(IC.LOCAL_DATA.roots);
       this.talentsData = this._deepClone(IC.LOCAL_DATA.talents);
+      this.techniquesData = this._deepClone(IC.LOCAL_DATA.techniques);
+      this.cultivationConfig = this._deepClone(IC.LOCAL_DATA.cultivationConfig);
       this.loadedFrom = 'local';
       return true;
     }
@@ -100,6 +108,75 @@
 
     getTalent(id) {
       return this.getTalents().find((t) => t.id === id) || null;
+    }
+
+    // ---------- Techniques & Mastery ----------
+
+    getMasteryStages() {
+      return this.techniquesData ? this.techniquesData.masteryStages : [];
+    }
+
+    getMasteryStage(level) {
+      const stages = this.getMasteryStages();
+      if (!stages.length) {
+        return { level: 0, name: '입문', hanja: '入門', requiredExp: 100, efficiencyBonus: 0 };
+      }
+      const idx = Math.max(0, Math.min(level, stages.length - 1));
+      return stages[idx];
+    }
+
+    getInternalTechniques() {
+      return this.techniquesData ? this.techniquesData.internals : [];
+    }
+
+    getInternalTechnique(id) {
+      return this.getInternalTechniques().find((t) => t.id === id) || null;
+    }
+
+    getInternalByElement(elementId) {
+      return this.getInternalTechniques().find((t) => t.elementId === elementId) || null;
+    }
+
+    getMartialTechniques() {
+      return this.techniquesData ? this.techniquesData.martials : [];
+    }
+
+    getMartialTechnique(id) {
+      return this.getMartialTechniques().find((t) => t.id === id) || null;
+    }
+
+    // ---------- Cultivation Config & Locations ----------
+
+    getCultivationConfig() {
+      return this.cultivationConfig || (IC.LOCAL_DATA ? IC.LOCAL_DATA.cultivationConfig : null);
+    }
+
+    getPeriodOptions() {
+      const cfg = this.getCultivationConfig();
+      return cfg && Array.isArray(cfg.periods)
+        ? cfg.periods
+        : [
+            { days: 10, label: '10일' },
+            { days: 30, label: '30일' },
+            { days: 100, label: '100일' },
+            { days: 360, label: '1년' }
+          ];
+    }
+
+    getLocation(id) {
+      const cfg = this.getCultivationConfig();
+      const list = cfg && Array.isArray(cfg.locations) ? cfg.locations : [];
+      return list.find((l) => l.id === id) || list[0] || {
+        id: 'qingyun_hut',
+        name: '청운산 초가집 · 수련처',
+        qiDensity: 1.0,
+        description: '고요한 산중 수련처.'
+      };
+    }
+
+    getActivityConfig(activityId) {
+      const cfg = this.getCultivationConfig();
+      return cfg && cfg.activities ? cfg.activities[activityId] || null : null;
     }
   }
 
