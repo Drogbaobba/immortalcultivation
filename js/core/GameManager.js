@@ -20,6 +20,7 @@
       this.meditation = new IC.MeditationManager(this.dataLoader);
       this.cultivation = new IC.CultivationManager(this.dataLoader, this.meditation);
       this.breakthrough = new IC.BreakthroughManager(this.dataLoader);
+      this.exploration = new IC.ExplorationManager(this.dataLoader);
 
       this.character = null;
       this.candidate = null;
@@ -135,6 +136,7 @@
       this.character = IC.Character.deserialize(envelope.data.character);
       this.character.isAlive = false;
       this.time.deserialize(envelope.data.time);
+      this.exploration.deserialize(envelope.data.explorationState);
 
       const dateText = this.time.getDate().formatted;
       const reason = this.character.deathReason || '수명 소진 (좌화)';
@@ -212,6 +214,7 @@
         this.candidate = this.generator.rollCandidate();
       }
       this.time.reset();
+      this.exploration.reset();
       const dateText = this.time.getDate().formatted;
       this.character = this.generator.createCharacter(name, this.candidate, dateText);
       this.candidate = null;
@@ -223,6 +226,7 @@
       this.activeTab = 'character';
 
       this.saveCurrentGame();
+      this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
       this.events.emit('cultivation:animation', { state: 'idle', mode: 'reset' });
       this.events.emit('character:created', { character: this.character });
       this.events.emit('phase:changed', { phase: this.phase });
@@ -238,6 +242,7 @@
       const loaded = res.envelope;
       this.character = IC.Character.deserialize(loaded.data.character);
       this.time.deserialize(loaded.data.time);
+      this.exploration.deserialize(loaded.data.explorationState);
 
       // Restore cultivation UI state safely
       const validPeriods = this.dataLoader.getPeriodOptions().map((p) => p.days);
@@ -281,7 +286,8 @@
         cultivationState: {
           selectedPeriodDays: this.selectedPeriodDays,
           autoMeditate: this.autoMeditate
-        }
+        },
+        explorationState: this.exploration.serialize()
       });
       if (result.ok && !options.silent) {
         this.events.emit('game:saved', { savedAt: result.savedAt });
@@ -304,6 +310,10 @@
 
     toggleAutoTime() {
       if (this.phase !== 'playing' || !this.character || !this.character.isAlive) return false;
+      if (this.exploration.viewMode === 'field') {
+        this.events.emit('notification', { message: '탐험 현장에서는 자동 시간 진행을 사용할 수 없습니다.' });
+        return false;
+      }
       const running = this.time.toggleAuto();
       if (running && this.autoMeditate) {
         this.events.emit('cultivation:animation', { state: 'meditate', mode: 'sustain' });
@@ -392,9 +402,8 @@
         return result;
       }
 
-      // Advance in-game calendar & character age strictly by plan.actualDays
-      const date = this.time.advanceDays(plan.actualDays, { source: 'manual' });
-      const alive = this.character.addAgeDays(plan.actualDays);
+      // Advance in-game calendar & character age strictly via canonical helper (Rule D)
+      const { date, alive } = this._advanceManualDays(plan.actualDays);
 
       // Build clear summary distinguishing requested vs actual period/resources & base vs bonus
       const summary = this._buildActivitySummary(result, date.formatted);
@@ -454,8 +463,7 @@
         return result;
       }
 
-      const date = this.time.advanceDays(result.days, { source: 'manual' });
-      const alive = this.character.addAgeDays(result.days);
+      const { date, alive } = this._advanceManualDays(result.days);
 
       const periodLabel = GameManager.formatDays(result.days);
       const summaryText = result.willDieDuringSession
@@ -677,8 +685,11 @@
           selectedPeriodDays: this.selectedPeriodDays,
           autoMeditate: false
         },
+        explorationState: this.exploration.serialize(),
         deathSummary: this.lastDeathSummary
       });
+
+      this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
 
       this.events.emit('character:died', {
         summary: this.lastDeathSummary,
@@ -688,9 +699,209 @@
       this.events.emit('state:updated', this.getSnapshot());
     }
 
+    // ---------- Canonical Manual Time Advance Helper (Rule D: single age/calendar path) ----------
+
+    _advanceManualDays(days) {
+      const delta = Math.max(0, Math.floor(days));
+      if (delta <= 0) {
+        return { date: this.time.getDate(), alive: this.character ? this.character.isAlive : false };
+      }
+      const date = this.time.advanceDays(delta, { source: 'manual' });
+      const alive = this.character ? this.character.addAgeDays(delta) : false;
+      return { date, alive };
+    }
+
+    // ---------- Exploration Controls (v0.3) ----------
+
+    selectExplorationRegion(regionId) {
+      if (!this.exploration.selectRegion(regionId)) return false;
+      this.saveCurrentGame({ silent: true });
+      this.events.emit('state:updated', this.getSnapshot());
+      return true;
+    }
+
+    enterExplorationZone(zoneId) {
+      if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
+        return { ok: false, error: '현재 탐험에 나설 수 없습니다.' };
+      }
+      const res = this.exploration.enterZone(this.character, zoneId);
+      if (!res.ok) {
+        return res;
+      }
+
+      // Stop auto-meditation cleanly when entering the exploration field
+      this.time.stopAuto();
+      this.activeTab = 'exploration';
+
+      if (res.firstVisit) {
+        const dateText = this.time.getDate().formatted;
+        this.lifeRecords.log(
+          this.character,
+          dateText,
+          `[${res.region.name} · ${res.zone.name}]에 처음으로 발을 들였다.`,
+          'milestone',
+          `explore_visit_${res.zone.id}`
+        );
+      }
+
+      this.saveCurrentGame({ silent: true });
+      this.events.emit('scene:modeChanged', {
+        mode: 'exploration',
+        region: res.region,
+        zone: res.zone
+      });
+      this.events.emit('state:updated', this.getSnapshot());
+      return res;
+    }
+
+    returnToExplorationMap() {
+      if (this.exploration.viewMode === 'field') {
+        this.exploration.exitToMap();
+        this.saveCurrentGame({ silent: true });
+      }
+      this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
+      this.events.emit('state:updated', this.getSnapshot());
+    }
+
+    returnToSanctuary() {
+      if (this.exploration.viewMode === 'field') {
+        this.exploration.exitToMap();
+        this.saveCurrentGame({ silent: true });
+      }
+      this.activeTab = 'cultivation';
+      this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
+      this.events.emit('ui:tabChanged', { tab: this.activeTab });
+      this.events.emit('state:updated', this.getSnapshot());
+    }
+
+    updateExplorationMovement(dir, dt) {
+      if (
+        this.phase !== 'playing' ||
+        this.activeTab !== 'exploration' ||
+        this.exploration.viewMode !== 'field' ||
+        !this.character ||
+        !this.character.isAlive
+      ) {
+        this.exploration.isMoving = false;
+        return { moved: false, nearbyChanged: false, nearbyObject: null };
+      }
+
+      const res = this.exploration.updateMovement(dir, dt);
+      if (res.nearbyChanged) {
+        this.events.emit('exploration:nearbyChanged', {
+          nearbyObject: res.nearbyObject
+        });
+      }
+      return res;
+    }
+
+    interactWithExplorationObject(objectId = null) {
+      if (this.phase !== 'playing' || !this.character || !this.character.isAlive) {
+        return { ok: false, error: '현재 상호작용할 수 없습니다.' };
+      }
+
+      const targetId = objectId || this.exploration.nearbyObjectId;
+      if (!targetId) {
+        return { ok: false, error: '주변에 상호작용할 대상이 없습니다.' };
+      }
+
+      const res = this.exploration.interactWithObject(this.character, targetId, this.time.totalDays);
+      if (!res.ok) {
+        return res;
+      }
+
+      // Rule D: Advance in-game time cleanly through single canonical path
+      const { date, alive } = this._advanceManualDays(res.timeCostDays);
+      const dateText = date.formatted;
+
+      // Build clear interaction summary
+      const rewardParts = [];
+      if (res.qiGained > 0) rewardParts.push(`영기 +${res.qiGained.toLocaleString()}`);
+      if (res.stonesGained > 0) rewardParts.push(`영석 +${res.stonesGained.toLocaleString()}`);
+      if (res.itemGained) rewardParts.push(`[${res.itemGained.name}] ×${res.itemGained.qty}`);
+      if (res.statGains) {
+        Object.keys(res.statGains).forEach((k) => {
+          if (res.statGains[k] > 0 && IC.Character.STAT_META[k]) {
+            rewardParts.push(`${IC.Character.STAT_META[k].name} +${res.statGains[k]}`);
+          }
+        });
+      }
+
+      let detail;
+      let tone = 'normal';
+      if (res.willDieOfLifespan) {
+        detail = `[${res.zone.name}] '${res.object.name}' 탐험 도중 수명이 다하였다.`;
+        tone = 'danger';
+      } else if (res.object.type === 'monster' && !res.victory) {
+        detail = `[${res.zone.name}] '${res.object.name}'의 위세에 밀려 부상 (HP -${res.injuryTaken})`;
+        tone = 'danger';
+        if (res.incapacitated) {
+          detail += ' · 기혈 고갈로 탐험 불능! 수련처로 긴급 퇴각하였다.';
+        }
+      } else {
+        const gainStr = rewardParts.length ? rewardParts.join(', ') : '주변 흔적을 확인했다';
+        const costParts = [];
+        if (res.timeCostDays > 0) costParts.push(`${res.timeCostDays}일 소요`);
+        if (res.spConsumed > 0) costParts.push(`SP -${res.spConsumed}`);
+        if (res.injuryTaken > 0) costParts.push(`HP -${res.injuryTaken}`);
+        const costStr = costParts.length ? ` (${costParts.join(', ')})` : '';
+        detail = `[${res.zone.name}] '${res.object.name}' 상호작용 · ${gainStr}${costStr}`;
+        tone = res.isMilestone ? 'milestone' : 'normal';
+      }
+
+      this.exploration.lastInteractionSummary = {
+        date: dateText,
+        title: `${res.object.name}`,
+        detail,
+        tone
+      };
+
+      this.lifeRecords.log(
+        this.character,
+        dateText,
+        detail,
+        res.isMilestone || res.incapacitated || res.willDieOfLifespan ? 'milestone' : 'normal',
+        `explore_${res.object.id}_${this.time.totalDays}_${this.exploration.totalInteractions}`
+      );
+
+      // Lifespan exhaustion during exploration -> canonical permanent death (Rule D)
+      if (!alive || res.willDieOfLifespan) {
+        this._handlePermanentDeath(`[${res.zone.name}] 탐험 도중 수명 소진 (좌화)`);
+        return { ...res, summaryText: detail, died: true };
+      }
+
+      // Rule C: HP 0 in exploration -> incapacitated retreat (NOT permanent death!)
+      if (res.incapacitated) {
+        this.exploration.exitToMap();
+        this.saveCurrentGame({ silent: true });
+        this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
+        this.events.emit('state:updated', this.getSnapshot());
+        return { ...res, summaryText: detail, incapacitated: true };
+      }
+
+      // Play brief interact animation + immediately save state (Rule B: prevents reload reward duplication)
+      this.events.emit('cultivation:animation', {
+        state: 'interact',
+        mode: 'oneshot',
+        durationMs: 550,
+        returnTo: 'explore_idle'
+      });
+      this.saveCurrentGame({ silent: true });
+      this.events.emit('state:updated', this.getSnapshot());
+      return { ...res, summaryText: detail };
+    }
+
     // ---------- Tabs & Backup ----------
 
     setActiveTab(tabId) {
+      // Save player position & return canvas to sanctuary cleanly if leaving exploration field
+      if (this.activeTab === 'exploration' && tabId !== 'exploration' && this.exploration.viewMode === 'field') {
+        this.exploration.exitToMap();
+        if (this.character && this.character.isAlive) {
+          this.saveCurrentGame({ silent: true });
+        }
+        this.events.emit('scene:modeChanged', { mode: 'sanctuary' });
+      }
       this.activeTab = tabId;
       this.events.emit('ui:tabChanged', { tab: tabId });
     }

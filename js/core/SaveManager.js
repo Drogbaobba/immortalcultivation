@@ -210,6 +210,14 @@
               : true
         };
 
+        // Preserve optional explorationState safely (always normalize viewMode to 'map' on load)
+        if (clone.data.explorationState && typeof clone.data.explorationState === 'object') {
+          clone.data.explorationState = {
+            ...clone.data.explorationState,
+            viewMode: 'map'
+          };
+        }
+
         clone.version = SAVE_VERSION;
         clone.migratedFrom = originalEnvelope.version || '0.1.0';
         clone.migratedAt = new Date().toISOString();

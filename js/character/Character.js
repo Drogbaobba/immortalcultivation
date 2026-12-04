@@ -218,6 +218,42 @@
       return this.hp;
     }
 
+    /**
+     * Exploration-only non-lethal injury: HP can reach 0 (incapacitated / unable to explore)
+     * WITHOUT triggering permanent lifespan death (좌화).
+     */
+    applyExplorationInjury(amount) {
+      const dmg = Math.max(0, Math.round(amount));
+      const prevHp = this.hp;
+      this.hp = Math.max(0, this.hp - dmg);
+      return {
+        damageTaken: Math.max(0, prevHp - this.hp),
+        hp: this.hp,
+        incapacitated: this.isAlive && this.hp <= 0
+      };
+    }
+
+    isIncapacitated() {
+      return this.isAlive && this.hp <= 0;
+    }
+
+    addItem(item) {
+      if (!item || !item.id) return null;
+      const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+      const existing = this.items.find((it) => it.id === item.id);
+      if (existing) {
+        existing.qty = (Number(existing.qty) || 0) + qty;
+        return existing;
+      }
+      const created = {
+        id: item.id,
+        name: item.name || item.id,
+        qty
+      };
+      this.items.push(created);
+      return created;
+    }
+
     getAgeDisplay() {
       return this.ageYears;
     }

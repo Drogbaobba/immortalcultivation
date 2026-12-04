@@ -1527,6 +1527,183 @@ button:disabled {
   padding-right: 6px;
 }
 
+/* ---------- Exploration UI (v0.3) ---------- */
+.explore-controls-bar {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  gap: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 2px;
+  border-bottom: 1px dashed rgba(212, 168, 83, 0.35);
+}
+
+.explore-controls-bar button {
+  padding: 5px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.region-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.region-tab-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #141e2a;
+  border: 1px solid var(--border-ink);
+  color: var(--text-sub);
+  border-radius: var(--radius-sm);
+}
+
+.region-tab-btn.active {
+  background: rgba(212, 168, 83, 0.16);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.region-tab-btn.locked {
+  opacity: 0.65;
+}
+
+.zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zone-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-ink);
+  border-left: 3px solid var(--accent-jade);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.zone-card.locked {
+  border-left-color: var(--text-muted);
+  opacity: 0.78;
+}
+
+.zone-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zone-name {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--text-main);
+}
+
+.zone-lock-reason {
+  font-size: 11px;
+  color: #f39a90;
+  background: rgba(209, 83, 71, 0.12);
+  border: 1px solid rgba(209, 83, 71, 0.35);
+  border-radius: 3px;
+  padding: 4px 8px;
+}
+
+.explore-minimap {
+  position: relative;
+  height: 28px;
+  background: #0d1520;
+  border: 1px solid var(--border-ink);
+  border-radius: 3px;
+  margin-top: 4px;
+}
+
+.explore-minimap-track {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-50%);
+}
+
+.explore-minimap-obj {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.explore-minimap-obj.obj-herb { background: #52d69f; }
+.explore-minimap-obj.obj-chest { background: #ffd166; }
+.explore-minimap-obj.obj-ruin { background: #7ae5d5; }
+.explore-minimap-obj.obj-monster { background: #e05a47; }
+.explore-minimap-obj.obj-done { opacity: 0.3; }
+
+.explore-minimap-player {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 14px;
+  background: #ffffff;
+  border: 2px solid var(--accent-gold);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+.explore-obj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.explore-obj-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+}
+
+.explore-obj-row.nearby {
+  border-color: var(--accent-gold);
+  background: rgba(212, 168, 83, 0.1);
+}
+
+.loot-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.loot-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: rgba(95, 211, 188, 0.1);
+  border: 1px solid rgba(95, 211, 188, 0.3);
+  color: var(--text-main);
+}
+
 /* ---------- Responsive (Mobile-ready) ---------- */
 @media (max-width: 900px) {
   .main-stage {
@@ -1563,8 +1740,18 @@ button:disabled {
     gap: 10px;
   }
 
-  .vital-mini-grid {
-    grid-template-columns: 1fr;
+  .vital-bars-dock {
+    padding: 6px 10px;
     gap: 4px;
+    max-width: 100%;
+  }
+
+  .vital-mini-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .vital-num {
+    font-size: 10px;
   }
 }

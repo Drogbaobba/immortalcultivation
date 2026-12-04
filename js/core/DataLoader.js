@@ -14,6 +14,7 @@
       this.talentsData = null;
       this.techniquesData = null;
       this.cultivationConfig = null;
+      this.explorationData = null;
       this.loadedFrom = 'none';
     }
 
@@ -22,18 +23,20 @@
 
       if (canFetch) {
         try {
-          const [realms, roots, talents, techniques, cultivationConfig] = await Promise.all([
+          const [realms, roots, talents, techniques, cultivationConfig, exploration] = await Promise.all([
             this._fetchJson('data/realms.json'),
             this._fetchJson('data/roots.json'),
             this._fetchJson('data/talents.json'),
             this._fetchJson('data/techniques.json'),
-            this._fetchJson('data/cultivation_config.json')
+            this._fetchJson('data/cultivation_config.json'),
+            this._fetchJson('data/exploration.json')
           ]);
           this.realmsData = realms;
           this.rootsData = roots;
           this.talentsData = talents;
           this.techniquesData = techniques;
           this.cultivationConfig = cultivationConfig;
+          this.explorationData = exploration;
           this.loadedFrom = 'json';
           return true;
         } catch (err) {
@@ -50,6 +53,7 @@
       this.talentsData = this._deepClone(IC.LOCAL_DATA.talents);
       this.techniquesData = this._deepClone(IC.LOCAL_DATA.techniques);
       this.cultivationConfig = this._deepClone(IC.LOCAL_DATA.cultivationConfig);
+      this.explorationData = this._deepClone(IC.LOCAL_DATA.exploration);
       this.loadedFrom = 'local';
       return true;
     }
@@ -177,6 +181,39 @@
     getActivityConfig(activityId) {
       const cfg = this.getCultivationConfig();
       return cfg && cfg.activities ? cfg.activities[activityId] || null : null;
+    }
+
+    // ---------- Exploration Data ----------
+
+    getExplorationData() {
+      return this.explorationData || (IC.LOCAL_DATA ? IC.LOCAL_DATA.exploration : null);
+    }
+
+    getExplorationRegions() {
+      const data = this.getExplorationData();
+      return data && Array.isArray(data.regions) ? data.regions : [];
+    }
+
+    getExplorationRegion(regionId) {
+      return this.getExplorationRegions().find((r) => r.id === regionId) || null;
+    }
+
+    getExplorationZone(zoneId) {
+      const regions = this.getExplorationRegions();
+      for (let i = 0; i < regions.length; i += 1) {
+        const z = (regions[i].zones || []).find((item) => item.id === zoneId);
+        if (z) return z;
+      }
+      return null;
+    }
+
+    getExplorationZoneWithRegion(zoneId) {
+      const regions = this.getExplorationRegions();
+      for (let i = 0; i < regions.length; i += 1) {
+        const z = (regions[i].zones || []).find((item) => item.id === zoneId);
+        if (z) return { region: regions[i], zone: z };
+      }
+      return null;
     }
   }
 

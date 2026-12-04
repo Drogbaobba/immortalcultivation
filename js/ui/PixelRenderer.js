@@ -10,17 +10,27 @@
 
   const VIRTUAL_W = 320;
   const VIRTUAL_H = 180;
-  const VALID_STATES = ['idle', 'meditate', 'body_train', 'martial_train', 'comprehend'];
+  const VALID_STATES = [
+    'idle',
+    'meditate',
+    'body_train',
+    'martial_train',
+    'comprehend',
+    'explore_idle',
+    'walk',
+    'interact'
+  ];
 
   /**
    * Independent cultivator sprite actor with modular pose handlers (replaceable by sprite sheets later).
-   * Preserves existing v0.1 meditate animation & Qi effects while adding idle, body_train,
-   * martial_train, and comprehend states.
+   * Preserves existing v0.1/v0.2 sanctuary poses and adds facing + explore_idle/walk/interact poses for v0.3 exploration.
    */
   class CultivatorSprite {
     constructor(x, y) {
       this.x = x;
       this.y = y;
+      this.worldX = x;
+      this.facing = 1; // 1 = right, -1 = left
       this.state = 'idle';
       this.animTime = 0;
 
@@ -30,13 +40,20 @@
         meditate: this._renderMeditatePose.bind(this),
         body_train: this._renderBodyTrainPose.bind(this),
         martial_train: this._renderMartialTrainPose.bind(this),
-        comprehend: this._renderComprehendPose.bind(this)
+        comprehend: this._renderComprehendPose.bind(this),
+        explore_idle: this._renderExploreIdlePose.bind(this),
+        walk: this._renderWalkPose.bind(this),
+        interact: this._renderInteractPose.bind(this)
       };
     }
 
     setPosition(x, y) {
       this.x = x;
       this.y = y;
+    }
+
+    setFacing(dir) {
+      this.facing = dir === -1 ? -1 : 1;
     }
 
     setState(nextState) {
@@ -374,6 +391,97 @@
       ctx.fillRect(cx - 1, hy + 3, 2, 1);
       ctx.restore();
     }
+
+    // ---------- Exploration Poses (v0.3: Standing / Walk / Interact with Left-Right Facing) ----------
+
+    _drawStandingCultivator(ctx, cx, baseY, profile, legOffset, bodyBob, armSwing, leanX = 0) {
+      const px = (x, y, w, h, c) => this._px(ctx, x, y, w, h, c);
+      const dir = this.facing === -1 ? -1 : 1;
+
+      // Subtle elemental foot aura
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = profile.auraColor || '#5fd3bc';
+      ctx.fillRect(cx - 10, baseY - 2, 20, 4);
+      ctx.restore();
+
+      // Boots & walking legs
+      px(cx - 5 - legOffset, baseY - 6, 4, 6, '#1a2b3a');
+      px(cx + 1 + legOffset, baseY - 6, 4, 6, '#1a2b3a');
+      px(cx - 6 - legOffset, baseY - 1, 5, 2, '#111820');
+      px(cx + 1 + legOffset, baseY - 1, 5, 2, '#111820');
+
+      // Lower Taoist robe hem
+      const ty = baseY - 22 + bodyBob;
+      px(cx - 7 + leanX, ty + 11, 14, 7, '#22384c');
+      px(cx - 5 + leanX, ty + 12, 10, 5, '#2b4760');
+      px(cx - 6 + leanX, ty + 17, 12, 1, '#cfc5ad');
+
+      // Torso & inner ivory collar
+      px(cx - 6 + leanX, ty + 1, 12, 12, '#2a465e');
+      px(cx - 2 + leanX + dir, ty + 1, 4, 7, '#e5dcc6');
+      px(cx - 6 + leanX, ty + 10, 12, 2, '#c99b42');
+      px(cx - 1 + leanX + dir, ty + 10, 3, 2, profile.auraColor || '#5fd3bc');
+
+      // Sleeves swinging gently while walking
+      px(cx - 9 + leanX - armSwing, ty + 3, 3, 8, '#213649');
+      px(cx + 6 + leanX + armSwing, ty + 3, 3, 8, '#213649');
+      px(cx - 9 + leanX - armSwing, ty + 10, 3, 2, '#efd0b1');
+      px(cx + 6 + leanX + armSwing, ty + 10, 3, 2, '#efd0b1');
+
+      // Head oriented slightly toward facing direction
+      const hy = ty - 9;
+      px(cx - 5 + leanX, hy + 1, 10, 8, '#efd0b1');
+      px(cx - 5 + leanX, hy - 1, 10, 4, '#141821');
+      // Back hair trailing opposite to facing direction
+      px(cx - dir * 5 + leanX - 1, hy + 2, 3, 10, '#141821');
+      // Topknot & jade hairpin
+      px(cx - 2 + leanX, hy - 5, 5, 4, '#141821');
+      px(cx - 4 + leanX, hy - 3, 9, 1, '#e6c56e');
+      // Eyes shifted slightly toward facing
+      px(cx - 2 + leanX + dir * 2, hy + 4, 1, 2, '#1f1816');
+      px(cx + 1 + leanX + dir * 2, hy + 4, 1, 2, '#1f1816');
+    }
+
+    _renderExploreIdlePose(ctx, profile) {
+      const cx = Math.floor(this.x);
+      const baseY = Math.floor(this.y);
+      const breath = Math.sin(this.animTime * 1.8) > 0.45 ? -1 : 0;
+      this._drawStandingCultivator(ctx, cx, baseY, profile, 0, breath, 0, 0);
+    }
+
+    _renderWalkPose(ctx, profile) {
+      const cx = Math.floor(this.x);
+      const baseY = Math.floor(this.y);
+      const stepPhase = Math.floor(this.animTime * 9) % 4; // 4-frame crisp walk cycle
+      const legPattern = [2, 0, -2, 0];
+      const bobPattern = [-1, 0, -1, 0];
+      const armPattern = [1, 0, -1, 0];
+      this._drawStandingCultivator(
+        ctx,
+        cx,
+        baseY,
+        profile,
+        legPattern[stepPhase],
+        bobPattern[stepPhase],
+        armPattern[stepPhase],
+        0
+      );
+    }
+
+    _renderInteractPose(ctx, profile) {
+      const cx = Math.floor(this.x);
+      const baseY = Math.floor(this.y);
+      const dir = this.facing === -1 ? -1 : 1;
+      const lean = dir * 2;
+      this._drawStandingCultivator(ctx, cx, baseY, profile, 0, 1, dir * 2, lean);
+      // Small gathering/inspection sparkle
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = profile.auraSecondary || '#a4f3e2';
+      ctx.fillRect(cx + dir * 12, baseY - 14, 3, 3);
+      ctx.restore();
+    }
   }
 
   class PixelRenderer {
@@ -398,6 +506,12 @@
       this.daisTopY = 128;
       this.cultivator = new CultivatorSprite(this.daisCenterX, this.daisTopY - 2);
 
+      // Scene mode: 'sanctuary' (existing cultivation scene preserved 100%) | 'exploration'
+      this.sceneMode = 'sanctuary';
+      this.explorationRenderer = IC.ExplorationRenderer ? new IC.ExplorationRenderer() : null;
+      this.explorationProvider = null; // () => ({ zone, player, objectStates, currentTotalDays, nearbyObjectId, parallaxConfig })
+      this.frameHook = null; // (dt) => void for decoupled exploration movement
+
       // Independent visual animation timer (never affects game logic)
       this._animHoldTimer = 0;
       this._animReturnState = 'idle';
@@ -411,6 +525,30 @@
       this.clouds = this._createClouds(6);
       this.qiParticles = this._createQiParticles(26);
       this.fireflies = this._createFireflies(8);
+    }
+
+    setSceneMode(mode) {
+      const next = mode === 'exploration' ? 'exploration' : 'sanctuary';
+      this.sceneMode = next;
+      if (next === 'sanctuary') {
+        this.cultivator.setPosition(this.daisCenterX, this.daisTopY - 2);
+        this.cultivator.setFacing(1);
+        const cur = this.cultivator.getState();
+        if (cur === 'explore_idle' || cur === 'walk' || cur === 'interact') {
+          this.cultivator.setState(this.isAutoActive ? 'meditate' : 'idle');
+        }
+      } else {
+        this._animHoldTimer = 0;
+        this.cultivator.setState('explore_idle');
+      }
+    }
+
+    setExplorationProvider(providerFn) {
+      this.explorationProvider = providerFn;
+    }
+
+    setFrameHook(hookFn) {
+      this.frameHook = hookFn;
     }
 
     setVisualProfile(profile) {
@@ -561,10 +699,25 @@
     _update(dt) {
       const speedMult = this.isAutoActive ? 1.8 : 1.0;
 
+      if (typeof this.frameHook === 'function') {
+        this.frameHook(dt);
+      }
+
       if (this._animHoldTimer > 0) {
         this._animHoldTimer = Math.max(0, this._animHoldTimer - dt);
         if (this._animHoldTimer === 0) {
-          this.cultivator.setState(this._animReturnState || 'idle');
+          this.cultivator.setState(this._animReturnState || (this.sceneMode === 'exploration' ? 'explore_idle' : 'idle'));
+        }
+      }
+
+      if (this.sceneMode === 'exploration' && typeof this.explorationProvider === 'function') {
+        const expData = this.explorationProvider();
+        if (expData && expData.player) {
+          this.cultivator.worldX = expData.player.worldX;
+          this.cultivator.setFacing(expData.player.facing);
+          if (this._animHoldTimer === 0) {
+            this.cultivator.setState(expData.isMoving ? 'walk' : 'explore_idle');
+          }
         }
       }
 
@@ -610,6 +763,25 @@
     _render() {
       const ctx = this.ctx;
       ctx.imageSmoothingEnabled = false;
+
+      // Delegate to ExplorationRenderer when in exploration field mode; preserve sanctuary path 100%
+      if (this.sceneMode === 'exploration' && this.explorationRenderer && typeof this.explorationProvider === 'function') {
+        const expData = this.explorationProvider();
+        if (expData && expData.zone) {
+          this.explorationRenderer.render(ctx, {
+            ...expData,
+            cultivator: this.cultivator,
+            visualProfile: {
+              auraColor: this.auraColor,
+              auraSecondary: this.auraSecondary,
+              auraTier: this.auraTier,
+              isAutoActive: false
+            },
+            time: this.time
+          });
+          return;
+        }
+      }
 
       const skyBands = [
         { y: 0, h: 22, color: '#08101c' },

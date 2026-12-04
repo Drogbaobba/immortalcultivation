@@ -57,6 +57,11 @@
           </div>
 
           <div class="vital-bars-dock">
+            <div id="explore-controls-bar" class="explore-controls-bar hidden" aria-label="탐험 이동 조작">
+              <button id="btn-move-left" class="btn-ink btn-sm" type="button">◀ 좌 (A)</button>
+              <button id="btn-explore-interact" class="btn-gold btn-sm" type="button" disabled>상호작용 (E)</button>
+              <button id="btn-move-right" class="btn-ink btn-sm" type="button">우 (D) ▶</button>
+            </div>
             <div class="vital-row">
               <span class="vital-tag tag-qi">영기</span>
               <div class="vital-track">
@@ -105,7 +110,7 @@
               <button id="btn-continue" class="btn-jade btn-lg hidden" type="button">이어서 수련하기</button>
             </div>
             <p id="title-save-info" class="save-preview-text hidden"></p>
-            <div class="version-footnote">VERSION 0.2 · 수련·심법·무공·애니메이션 연동</div>
+            <div class="version-footnote">VERSION 0.3 · 수련 · 탐험(지도+현장 패럴랙스)</div>
           </div>
         </div>
 
@@ -277,16 +282,18 @@
   <script src="js/core/TimeManager.js"></script>
   <script src="js/core/SaveManager.js"></script>
 
-  <!-- 캐릭터 & 기록 & 수련 시스템 -->
+  <!-- 캐릭터 & 기록 & 수련 & 탐험 시스템 -->
   <script src="js/character/Character.js"></script>
   <script src="js/character/CharacterGenerator.js"></script>
   <script src="js/systems/LifeRecordManager.js"></script>
   <script src="js/cultivation/MeditationManager.js"></script>
   <script src="js/cultivation/CultivationManager.js"></script>
   <script src="js/cultivation/BreakthroughManager.js"></script>
+  <script src="js/exploration/ExplorationManager.js"></script>
   <script src="js/core/GameManager.js"></script>
 
   <!-- UI 및 2D 픽셀 렌더러 -->
+  <script src="js/ui/ExplorationRenderer.js"></script>
   <script src="js/ui/PixelRenderer.js"></script>
   <script src="js/ui/UIManager.js"></script>
 

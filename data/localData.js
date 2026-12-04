@@ -224,6 +224,140 @@
         comprehend: { id: 'comprehend', name: '오도', hanja: '悟道', animationState: 'comprehend', comprehensionExpPerDay: 3.4, mindsetExpPerDay: 3.8, spCostPerDay: 0.1, mpCostPerDay: 0.35, passiveQiRatio: 0.2, expFormulaBase: 40, expFormulaPerStat: 7.5, epiphanyBaseChance: 0.08, epiphanyCompWeight: 0.005, epiphanyFortuneWeight: 0.005, epiphanyMaxChance: 0.38, epiphanyBonusRatio: 0.35 }
       },
       rest: { defaultDays: 10, hpRecoverRatioPerDay: 0.22, mpRecoverRatioPerDay: 0.22, spRecoverRatioPerDay: 0.38 }
+    },
+    exploration: {
+      movement: { speedPxPerSec: 68, interactRadius: 24, defaultZoneWidth: 540 },
+      parallax: { far: 0.2, mid: 0.5, fore: 1.0, frontDeco: 1.15 },
+      regions: [
+        {
+          id: 'qingyun_village',
+          name: '청운촌',
+          hanja: '靑雲村',
+          description: '청운산 자락에 자리 잡은 평온한 산촌. 입문 수행자가 영초를 채집하고 첫 기연을 찾기에 적합하다.',
+          unlock: { minRealmIndex: 0, minRealmStar: 1 },
+          zones: [
+            {
+              id: 'village_outskirts',
+              name: '청운촌 어귀',
+              hanja: '村口',
+              description: '마을 외곽의 돌길과 대나무 숲. 은은한 영기를 머금은 초목과 오래된 이정표 비석이 서 있다.',
+              zoneWidth: 540,
+              spawnX: 130,
+              bounds: { minX: 56, maxX: 484 },
+              qiDensity: 1.0,
+              unlock: { minRealmIndex: 0, minRealmStar: 1 },
+              theme: { style: 'village', sky: ['#0c1626', '#14243b', '#1d334f', '#274361'], celestial: 'moon', farColor: '#122135', midColor: '#1a3044', groundTop: '#28434a', groundBody: '#192b33', pathColor: '#3a4f5c', accentColor: '#52b788' },
+              objects: [
+                { id: 'qv_out_herb_1', type: 'herb', name: '청운 영초', description: '이슬을 머금은 맑은 풀. 채집하면 영초와 소량의 영기를 얻을 수 있다.', x: 205, oneTime: false, cooldownDays: 30, timeCostDays: 1, spCost: 6, rewards: { qi: 30, item: { id: 'qingyun_herb', name: '청운 영초', qty: 1 } } },
+                { id: 'qv_out_ruin_1', type: 'ruin', name: '낡은 도인 비석', description: '옛 수행자가 남긴 수련 구결이 희미하게 새겨진 비석. 찬찬히 살피면 깨달음을 얻을 수 있다.', x: 325, oneTime: true, cooldownDays: 0, timeCostDays: 2, spCost: 8, rewards: { qi: 55, statBonus: { comprehension: 1 } } },
+                { id: 'qv_out_chest_1', type: 'chest', name: '대숲의 낡은 목함', description: '대나무 뿌리 사이에 감춰진 오래된 나무 상자.', x: 430, oneTime: true, cooldownDays: 0, timeCostDays: 1, spCost: 5, rewards: { spiritStones: 15, item: { id: 'small_qi_pill', name: '하품 응기단', qty: 1 } } }
+              ]
+            },
+            {
+              id: 'qingyun_valley',
+              name: '청운 계곡',
+              hanja: '靑雲谷',
+              description: '맑은 계류가 흐르는 깊은 골짜기. 영초가 풍성하지만 가끔 야생 요수가 출몰한다.',
+              zoneWidth: 580,
+              spawnX: 120,
+              bounds: { minX: 56, maxX: 524 },
+              qiDensity: 1.1,
+              unlock: { minRealmIndex: 0, minRealmStar: 1, requiredVisitedZoneId: 'village_outskirts' },
+              theme: { style: 'village_valley', sky: ['#0b1726', '#13293f', '#1c3c57', '#234a66'], celestial: 'moon', farColor: '#112336', midColor: '#173345', groundTop: '#24474a', groundBody: '#162b31', pathColor: '#35515e', accentColor: '#5fd3bc' },
+              objects: [
+                { id: 'qv_val_herb_1', type: 'herb', name: '계곡 벽옥초', description: '계곡 바위 틈에서 자란 옥빛 약초.', x: 215, oneTime: false, cooldownDays: 30, timeCostDays: 1, spCost: 8, rewards: { qi: 45, item: { id: 'jade_valley_herb', name: '벽옥초', qty: 1 } } },
+                { id: 'qv_val_monster_1', type: 'monster', name: '회색 산랑 (하급 요수)', description: '영기를 머금은 야생 이리. 경지가 충분하면 기세를 제압해 전리품을 얻을 수 있으나, 무리하면 큰 부상을 입는다.', x: 355, oneTime: false, cooldownDays: 20, timeCostDays: 1, spCost: 12, recommendedRealmIndex: 0, recommendedStatSum: 30, injuryDamage: 45, rewards: { spiritStones: 12, qi: 40, item: { id: 'wolf_fang', name: '요랑 이빨', qty: 1 } } },
+                { id: 'qv_val_chest_1', type: 'chest', name: '바위 굴의 철함', description: '계곡 끝 바위 틈에 숨겨진 녹슨 철 상자.', x: 475, oneTime: true, cooldownDays: 0, timeCostDays: 1, spCost: 6, rewards: { spiritStones: 25, qi: 50 } }
+              ]
+            }
+          ]
+        },
+        {
+          id: 'spirit_beast_mountain',
+          name: '영수산',
+          hanja: '靈獸山',
+          description: '짙은 영기와 안개가 감도는 험준한 산맥. 귀한 영초와 함께 사나운 요수가 서식한다.',
+          unlock: { minRealmIndex: 1, minRealmStar: 1 },
+          zones: [
+            {
+              id: 'mist_pine_forest',
+              name: '안개 송림',
+              hanja: '霧松林',
+              description: '하늘을 가리는 노송과 짙은 백무가 깔린 숲. 연기기 수행자의 수련과 탐색에 적합하다.',
+              zoneWidth: 600,
+              spawnX: 120,
+              bounds: { minX: 56, maxX: 544 },
+              qiDensity: 1.25,
+              unlock: { minRealmIndex: 1, minRealmStar: 1 },
+              theme: { style: 'mountain_forest', sky: ['#0a1420', '#112233', '#193247', '#214056'], celestial: 'moon', farColor: '#0f2030', midColor: '#15303d', groundTop: '#1f3e3b', groundBody: '#122626', pathColor: '#31484d', accentColor: '#63c785' },
+              objects: [
+                { id: 'sbm_for_herb_1', type: 'herb', name: '백년 영지초', description: '안개 송림의 영기를 먹고 자란 백년산 영지.', x: 225, oneTime: false, cooldownDays: 45, timeCostDays: 1, spCost: 12, rewards: { qi: 140, item: { id: 'century_lingzhi', name: '백년 영지초', qty: 1 } } },
+                { id: 'sbm_for_monster_1', type: 'monster', name: '청풍 표범 (중급 요수)', description: '송림을 누비는 날렵한 영수. 연기기 이상의 실력이 뒷받침되어야 안전히 대처할 수 있다.', x: 370, oneTime: false, cooldownDays: 30, timeCostDays: 2, spCost: 18, recommendedRealmIndex: 1, recommendedStatSum: 48, injuryDamage: 110, rewards: { spiritStones: 30, qi: 130, item: { id: 'wind_beast_core', name: '청풍 내단 조각', qty: 1 } } },
+                { id: 'sbm_for_ruin_1', type: 'ruin', name: '이끼 낀 석탑', description: '옛 문파의 수행 흔적이 남아 있는 고석탑.', x: 495, oneTime: true, cooldownDays: 0, timeCostDays: 2, spCost: 10, rewards: { qi: 180, statBonus: { mindset: 1 } } }
+              ]
+            },
+            {
+              id: 'spirit_vein_cliff',
+              name: '영맥 절벽',
+              hanja: '靈脈崖',
+              description: '산중 영맥이 지표로 솟아오른 아찔한 절벽. 희귀 영약과 고대 보물이 잠들어 있다.',
+              zoneWidth: 620,
+              spawnX: 120,
+              bounds: { minX: 56, maxX: 564 },
+              qiDensity: 1.35,
+              unlock: { minRealmIndex: 1, minRealmStar: 1, requiredVisitedZoneId: 'mist_pine_forest' },
+              theme: { style: 'mountain_cliff', sky: ['#0b1324', '#15233d', '#203657', '#2b496e'], celestial: 'moon', farColor: '#122138', midColor: '#1b304b', groundTop: '#2c4052', groundBody: '#182533', pathColor: '#3e5569', accentColor: '#58a6ff' },
+              objects: [
+                { id: 'sbm_clf_herb_1', type: 'herb', name: '절벽 설련화', description: '영맥의 찬 기운 속에서 피어난 귀한 영초.', x: 235, oneTime: false, cooldownDays: 60, timeCostDays: 2, spCost: 14, rewards: { qi: 220, item: { id: 'cliff_snow_lotus', name: '절벽 설련화', qty: 1 } } },
+                { id: 'sbm_clf_chest_1', type: 'chest', name: '영맥의 청동함', description: '절벽 석굴 안에 봉인되어 있던 청동 보물상자.', x: 405, oneTime: true, cooldownDays: 0, timeCostDays: 1, spCost: 10, rewards: { spiritStones: 55, item: { id: 'mid_spirit_essence', name: '중품 영액', qty: 1 } } },
+                { id: 'sbm_clf_monster_1', type: 'monster', name: '암석 거원 (수호 요수)', description: '영맥을 지키는 거대한 바위 원숭이 요수.', x: 515, oneTime: false, cooldownDays: 40, timeCostDays: 2, spCost: 22, recommendedRealmIndex: 1, recommendedStatSum: 65, injuryDamage: 180, rewards: { spiritStones: 45, qi: 210, item: { id: 'stone_ape_core', name: '암원 요핵', qty: 1 } } }
+              ]
+            }
+          ]
+        },
+        {
+          id: 'ancient_secret_realm',
+          name: '고대 비경',
+          hanja: '古代秘境',
+          description: '천 년 전 선인의 유적이 잠든 신비로운 비경. 축기기 이상의 도기가 있어야 결계를 넘을 수 있다.',
+          unlock: { minRealmIndex: 2, minRealmStar: 1 },
+          zones: [
+            {
+              id: 'immortal_corridor',
+              name: '선문 회랑',
+              hanja: '仙門回廊',
+              description: '부서진 옥석 기둥과 허공에 떠 있는 고대 문양이 늘어선 신비한 회랑.',
+              zoneWidth: 620,
+              spawnX: 120,
+              bounds: { minX: 56, maxX: 564 },
+              qiDensity: 1.5,
+              unlock: { minRealmIndex: 2, minRealmStar: 1 },
+              theme: { style: 'ancient_ruins', sky: ['#0d0f24', '#171b3d', '#242a57', '#2e3566'], celestial: 'halo', farColor: '#161b38', midColor: '#22294d', groundTop: '#313b5c', groundBody: '#1c2238', pathColor: '#455178', accentColor: '#c084fc' },
+              objects: [
+                { id: 'asr_cor_ruin_1', type: 'ruin', name: '고대 선문 비문', description: '상고 선인의 도법이 아로새겨진 빛나는 비문.', x: 230, oneTime: true, cooldownDays: 0, timeCostDays: 3, spCost: 16, rewards: { qi: 480, statBonus: { comprehension: 1, divineSense: 1 } } },
+                { id: 'asr_cor_chest_1', type: 'chest', name: '옥빛 선인 보함', description: '금빛 문양이 새겨진 고대 선인의 옥함.', x: 385, oneTime: true, cooldownDays: 0, timeCostDays: 1, spCost: 12, rewards: { spiritStones: 120, item: { id: 'ancient_jade_slip', name: '고대 옥간', qty: 1 } } },
+                { id: 'asr_cor_monster_1', type: 'monster', name: '고대 석인 수호자', description: '비경 회랑을 지키는 고대 기관 석인.', x: 510, oneTime: false, cooldownDays: 50, timeCostDays: 2, spCost: 25, recommendedRealmIndex: 2, recommendedStatSum: 95, injuryDamage: 320, rewards: { spiritStones: 90, qi: 420, item: { id: 'guardian_rune_core', name: '수호자 영핵', qty: 1 } } }
+              ]
+            },
+            {
+              id: 'celestial_altar',
+              name: '천기 제단',
+              hanja: '天機祭壇',
+              description: '비경 가장 깊은 곳의 제단. 천년 영초와 상고의 기연이 빛을 발하고 있다.',
+              zoneWidth: 640,
+              spawnX: 120,
+              bounds: { minX: 56, maxX: 584 },
+              qiDensity: 1.65,
+              unlock: { minRealmIndex: 2, minRealmStar: 1, requiredVisitedZoneId: 'immortal_corridor' },
+              theme: { style: 'ancient_altar', sky: ['#0f0d24', '#1d1842', '#2d255e', '#382f70'], celestial: 'halo', farColor: '#1a173b', midColor: '#282252', groundTop: '#393366', groundBody: '#201c3d', pathColor: '#4e4680', accentColor: '#ffd166' },
+              objects: [
+                { id: 'asr_alt_herb_1', type: 'herb', name: '천년 자하초', description: '제단의 농축된 선기를 머금고 자란 전설의 영초.', x: 250, oneTime: false, cooldownDays: 90, timeCostDays: 2, spCost: 20, rewards: { qi: 650, item: { id: 'millennium_purple_herb', name: '천년 자하초', qty: 1 } } },
+                { id: 'asr_alt_ruin_1', type: 'ruin', name: '천기 선인 제단', description: '별빛이 모이는 고대 제단. 깊은 명상을 올리면 엄청난 기연을 마주한다.', x: 450, oneTime: true, cooldownDays: 0, timeCostDays: 5, spCost: 24, rewards: { qi: 850, spiritStones: 150, statBonus: { mindset: 2, fortune: 1 } } }
+              ]
+            }
+          ]
+        }
+      ]
     }
   };
 })(window);

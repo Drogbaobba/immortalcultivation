@@ -25,9 +25,15 @@
       this.selectedArchiveKey = null;
       this.archiveViewMode = 'all'; // 'all' | 'highlights'
       this._lastRenderedTab = null;
+
+      // Exploration movement input state (completely decoupled from game time)
+      this._keys = { left: false, right: false };
+      this._holdMoveDir = 0;
+
       this.el = this._cacheElements();
       this._bindStaticEvents();
       this._bindGameEvents();
+      this._bindExplorationRenderer();
     }
 
     _cacheElements() {
@@ -46,6 +52,10 @@
         sceneOverlay: $('scene-overlay'),
         sceneLocation: $('scene-location'),
         sceneAutoPill: $('scene-auto-pill'),
+        exploreControlsBar: $('explore-controls-bar'),
+        btnMoveLeft: $('btn-move-left'),
+        btnMoveRight: $('btn-move-right'),
+        btnExploreInteract: $('btn-explore-interact'),
         barQi: $('bar-qi'),
         valQi: $('val-qi'),
         barHp: $('bar-hp'),
@@ -216,6 +226,118 @@
         };
         reader.readAsText(file);
       });
+
+      // Exploration keyboard controls (ArrowLeft/Right, A/D, E/Space/Enter) — guarded against input focus & non-field states
+      const isExplorationFieldActive = () =>
+        this.gm.phase === 'playing' &&
+        this.gm.activeTab === 'exploration' &&
+        this.gm.exploration.viewMode === 'field';
+
+      const isTextInputFocused = () => {
+        const el = document.activeElement;
+        if (!el) return false;
+        const tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+      };
+
+      global.addEventListener('keydown', (e) => {
+        if (!isExplorationFieldActive() || isTextInputFocused()) return;
+        const code = e.code;
+        if (code === 'ArrowLeft' || code === 'KeyA') {
+          this._keys.left = true;
+          e.preventDefault();
+        } else if (code === 'ArrowRight' || code === 'KeyD') {
+          this._keys.right = true;
+          e.preventDefault();
+        } else if ((code === 'KeyE' || code === 'Space' || code === 'Enter') && !e.repeat) {
+          e.preventDefault();
+          this._triggerExplorationInteract();
+        }
+      });
+
+      global.addEventListener('keyup', (e) => {
+        const code = e.code;
+        if (code === 'ArrowLeft' || code === 'KeyA') this._keys.left = false;
+        if (code === 'ArrowRight' || code === 'KeyD') this._keys.right = false;
+      });
+
+      global.addEventListener('blur', () => {
+        this._keys.left = false;
+        this._keys.right = false;
+        this._holdMoveDir = 0;
+      });
+
+      // On-screen exploration movement & interact buttons (mouse/touch support)
+      const bindHold = (btn, dir) => {
+        if (!btn) return;
+        const startHold = (e) => {
+          e.preventDefault();
+          this._holdMoveDir = dir;
+        };
+        const stopHold = () => {
+          if (this._holdMoveDir === dir) this._holdMoveDir = 0;
+        };
+        btn.addEventListener('pointerdown', startHold);
+        btn.addEventListener('pointerup', stopHold);
+        btn.addEventListener('pointerleave', stopHold);
+        btn.addEventListener('pointercancel', stopHold);
+        // Single click step fallback
+        btn.addEventListener('click', () => {
+          if (!isExplorationFieldActive()) return;
+          this.gm.updateExplorationMovement(dir, 0.28);
+          this._syncExplorePositionIndicators();
+        });
+      };
+      bindHold(this.el.btnMoveLeft, -1);
+      bindHold(this.el.btnMoveRight, 1);
+
+      if (this.el.btnExploreInteract) {
+        this.el.btnExploreInteract.addEventListener('click', () => {
+          this._triggerExplorationInteract();
+        });
+      }
+    }
+
+    _bindExplorationRenderer() {
+      this.renderer.setExplorationProvider(() => {
+        const exp = this.gm.exploration;
+        const data = this.gm.dataLoader.getExplorationData();
+        return {
+          zone: exp.getCurrentZone(),
+          player: exp.player,
+          isMoving: exp.isMoving,
+          objectStates: exp.objectStates,
+          currentTotalDays: this.gm.time.totalDays,
+          nearbyObjectId: exp.nearbyObjectId,
+          parallaxConfig: data ? data.parallax : null
+        };
+      });
+
+      this.renderer.setFrameHook((dt) => {
+        if (
+          this.gm.phase !== 'playing' ||
+          this.gm.activeTab !== 'exploration' ||
+          this.gm.exploration.viewMode !== 'field'
+        ) {
+          return;
+        }
+        let dir = 0;
+        if (this._keys.left || this._holdMoveDir < 0) dir -= 1;
+        if (this._keys.right || this._holdMoveDir > 0) dir += 1;
+        const res = this.gm.updateExplorationMovement(dir, dt);
+        if (res.moved) {
+          this._syncExplorePositionIndicators();
+        }
+      });
+    }
+
+    _triggerExplorationInteract(objectId = null) {
+      const res = this.gm.interactWithExplorationObject(objectId);
+      if (!res.ok) {
+        if (res.error) this.showToast(res.error);
+      } else if (res.summaryText) {
+        this.showToast(res.summaryText);
+      }
     }
 
     _bindGameEvents() {
@@ -246,6 +368,20 @@
 
       this.gm.events.on('cultivation:animation', (payload) => {
         this.renderer.setActivityAnimation(payload);
+      });
+
+      this.gm.events.on('scene:modeChanged', ({ mode }) => {
+        this._keys.left = false;
+        this._keys.right = false;
+        this._holdMoveDir = 0;
+        this.renderer.setSceneMode(mode);
+        if (this.el.exploreControlsBar) {
+          this.el.exploreControlsBar.classList.toggle('hidden', mode !== 'exploration');
+        }
+      });
+
+      this.gm.events.on('exploration:nearbyChanged', () => {
+        this._updateExploreNearbyUI();
       });
 
       this.gm.events.on('cultivation:effect', ({ type }) => {
@@ -371,8 +507,21 @@
           : `시간 진행 중 (${speed}일/초)`;
       }
 
-      const loc = this.gm.dataLoader.getLocation(ch.locationId);
-      this.el.sceneLocation.textContent = `${loc.name} (영기 ×${loc.qiDensity.toFixed(1)})`;
+      const isExploreField =
+        this.gm.activeTab === 'exploration' && this.gm.exploration.viewMode === 'field';
+      if (this.el.exploreControlsBar) {
+        this.el.exploreControlsBar.classList.toggle('hidden', !isExploreField || !ch.isAlive);
+      }
+      if (isExploreField) {
+        const reg = this.gm.exploration.getCurrentRegion();
+        const zone = this.gm.exploration.getCurrentZone();
+        this.el.sceneLocation.textContent = zone
+          ? `${reg ? reg.name : ''} · ${zone.name} (영기 ×${(zone.qiDensity || 1).toFixed(1)})`
+          : '탐험 현장';
+      } else {
+        const loc = this.gm.dataLoader.getLocation(ch.locationId);
+        this.el.sceneLocation.textContent = `${loc.name} (영기 ×${loc.qiDensity.toFixed(1)})`;
+      }
 
       const qiInfo = this._getQiDisplay(ch, reqQi);
       this.el.barQi.style.width = `${qiInfo.pct}%`;
@@ -527,12 +676,7 @@
           );
           break;
         case 'exploration':
-          this._renderPlannedTab(
-            '探',
-            '탐험 (비경 탐색 · 기연)',
-            '선산, 고대 유적, 요수 서식지를 탐험하며 영약과 법보, 뜻밖의 기연을 만나는 시스템이 향후 버전에 추가됩니다.',
-            '향후 버전 (v0.3+) 구현 예정'
-          );
+          this._renderExplorationTab(ch);
           break;
         case 'inventory':
           this._renderPlannedTab(
@@ -1067,6 +1211,17 @@
         </div>
 
         <div class="info-box">
+          <span class="section-label">보유 탐험 전리품 (${ch.items.length}종)</span>
+          ${
+            ch.items.length
+              ? `<div class="loot-chip-list">${ch.items
+                  .map((it) => `<span class="loot-chip">${this._escape(it.name)} ×${it.qty}</span>`)
+                  .join('')}</div>`
+              : '<p class="destiny-desc">아직 획득한 영초나 보물이 없습니다. 탐험 탭에서 지역을 탐색해 보세요.</p>'
+          }
+        </div>
+
+        <div class="info-box">
           <span class="section-label">저장 및 데이터 관리 (v0.2.0)</span>
           <div class="action-btn-row">
             <button id="btn-panel-save" class="btn-jade btn-sm" type="button">수동 저장</button>
@@ -1315,6 +1470,342 @@
           this._renderRecordsTab(ch);
         });
       });
+    }
+
+    // ---------- Exploration Tab (v0.3: Hybrid Map + Field View) ----------
+
+    _renderExplorationTab(ch) {
+      const exp = this.gm.exploration;
+      if (exp.viewMode === 'field' && exp.getCurrentZone()) {
+        this._renderExplorationFieldView(ch);
+      } else {
+        this._renderExplorationMapView(ch);
+      }
+    }
+
+    _renderExplorationMapView(ch) {
+      const exp = this.gm.exploration;
+      const regions = this.gm.dataLoader.getExplorationRegions();
+      const selectedRegion = exp.getCurrentRegion() || regions[0];
+      const incapacitated = ch.isIncapacitated();
+
+      const regionBtnsHtml = regions
+        .map((reg) => {
+          const check = exp.checkRegionUnlock(ch, reg);
+          const isActive = selectedRegion && reg.id === selectedRegion.id;
+          return `
+            <button
+              class="region-tab-btn ${isActive ? 'active' : ''} ${check.unlocked ? '' : 'locked'}"
+              data-region-id="${this._escape(reg.id)}"
+              type="button"
+            >
+              <span class="act-hanja">${this._escape(reg.hanja)}</span>
+              <span>${this._escape(reg.name)}${check.unlocked ? '' : ' 🔒'}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      const regCheck = selectedRegion ? exp.checkRegionUnlock(ch, selectedRegion) : { unlocked: false, reasons: [] };
+      const typeNames = { herb: '영초', chest: '보물', ruin: '유적', monster: '요수' };
+
+      const zonesHtml =
+        selectedRegion && Array.isArray(selectedRegion.zones)
+          ? selectedRegion.zones
+              .map((zone) => {
+                const check = exp.checkZoneUnlock(ch, zone, selectedRegion);
+                const visited = exp.visitedZones.includes(zone.id);
+                const isLastSavedZone = exp.currentZoneId === zone.id;
+                const objTypes = Array.from(
+                  new Set((zone.objects || []).map((o) => typeNames[o.type] || o.type))
+                ).join(' · ');
+
+                const enterBtnLabel = isLastSavedZone
+                  ? `이어서 탐험 (위치 ${Math.round(exp.player.worldX)})`
+                  : '탐험 현장 진입';
+
+                return `
+                  <div class="zone-card ${check.unlocked ? '' : 'locked'}">
+                    <div class="zone-card-head">
+                      <div>
+                        <strong class="zone-name">${this._escape(zone.name)}</strong>
+                        <span class="destiny-hanja">${this._escape(zone.hanja || '')}</span>
+                      </div>
+                      <span class="tech-stage-pill">${visited ? '방문 완료' : '미방문'} · 영기 ×${(zone.qiDensity || 1).toFixed(1)}</span>
+                    </div>
+                    <p class="destiny-desc">${this._escape(zone.description || '')}</p>
+                    <div class="panel-subtitle">발견 요소: ${this._escape(objTypes || '없음')}</div>
+                    ${
+                      !check.unlocked
+                        ? `<div class="zone-lock-reason">잠금 사유: ${this._escape(check.reasons.join(' / '))}</div>`
+                        : ''
+                    }
+                    <button
+                      class="btn-jade btn-sm btn-enter-zone"
+                      data-zone-id="${this._escape(zone.id)}"
+                      type="button"
+                      ${check.unlocked && ch.isAlive && !incapacitated ? '' : 'disabled'}
+                    >${this._escape(check.unlocked ? enterBtnLabel : '입장 불가')}</button>
+                  </div>
+                `;
+              })
+              .join('')
+          : '';
+
+      const incapNoticeHtml = incapacitated
+        ? `
+          <div class="plan-notice danger">
+            <strong>중상 · 탐험 불능 (기혈 고갈):</strong> 현재 HP가 0이어서 탐험 현장에 진입할 수 없습니다. 수련처에서 조식 휴양으로 기혈을 회복하세요.
+            <div style="margin-top:6px;">
+              <button id="btn-go-sanctuary-rest" class="btn-gold btn-xs" type="button">수련처로 이동해 휴양</button>
+            </div>
+          </div>
+        `
+        : '';
+
+      this.el.panelContent.innerHTML = `
+        <div class="panel-header">
+          <h2 class="panel-title">탐험 지도 (探險地圖)</h2>
+          <span class="panel-subtitle">누적 상호작용 ${exp.totalInteractions}회</span>
+        </div>
+
+        ${incapNoticeHtml}
+
+        <div class="info-box gold-frame">
+          <span class="section-label">탐험 지역 선택 (3대 지역)</span>
+          <div class="region-selector">${regionBtnsHtml}</div>
+          ${
+            selectedRegion
+              ? `
+                <p class="destiny-desc">${this._escape(selectedRegion.description)}</p>
+                ${
+                  !regCheck.unlocked
+                    ? `<div class="zone-lock-reason">지역 진입 조건: ${this._escape(regCheck.reasons.join(' / '))}</div>`
+                    : ''
+                }
+              `
+              : ''
+          }
+        </div>
+
+        <div class="info-box">
+          <span class="section-label">${this._escape(selectedRegion ? `${selectedRegion.name} 세부 장소` : '세부 장소')}</span>
+          <div class="zone-list">${zonesHtml}</div>
+        </div>
+      `;
+
+      this.el.panelContent.querySelectorAll('.region-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.gm.selectExplorationRegion(btn.dataset.regionId);
+        });
+      });
+
+      this.el.panelContent.querySelectorAll('.btn-enter-zone').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.gm.enterExplorationZone(btn.dataset.zoneId);
+          if (!res.ok) {
+            this.showToast(res.error);
+          } else {
+            this.showToast(`[${res.region.name} · ${res.zone.name}]에 진입했습니다. 방향키 또는 A/D로 이동하세요.`);
+          }
+        });
+      });
+
+      const restLinkBtn = document.getElementById('btn-go-sanctuary-rest');
+      if (restLinkBtn) {
+        restLinkBtn.addEventListener('click', () => {
+          this.gm.returnToSanctuary();
+        });
+      }
+    }
+
+    _renderExplorationFieldView(ch) {
+      const exp = this.gm.exploration;
+      const region = exp.getCurrentRegion();
+      const zone = exp.getCurrentZone();
+      if (!zone) {
+        this._renderExplorationMapView(ch);
+        return;
+      }
+
+      const bounds = zone.bounds || { minX: 56, maxX: (zone.zoneWidth || 540) - 56 };
+      const span = Math.max(1, bounds.maxX - bounds.minX);
+      const toPct = (x) => Math.max(4, Math.min(96, 4 + ((x - bounds.minX) / span) * 92));
+      const playerPct = toPct(exp.player.worldX);
+      const currentDay = this.gm.time.totalDays;
+
+      const objMarkersHtml = (zone.objects || [])
+        .map((obj) => {
+          const st = exp.getObjectStatus(obj, currentDay);
+          return `<span class="explore-minimap-obj obj-${obj.type} ${st.available ? '' : 'obj-done'}" style="left:${toPct(obj.x).toFixed(1)}%" title="${this._escape(obj.name)}"></span>`;
+        })
+        .join('');
+
+      const objListHtml = (zone.objects || [])
+        .map((obj) => {
+          const st = exp.getObjectStatus(obj, currentDay);
+          const isNear = exp.nearbyObjectId === obj.id;
+          return `
+            <div class="explore-obj-row ${isNear ? 'nearby' : ''}" data-obj-row-id="${this._escape(obj.id)}">
+              <span><strong>${this._escape(obj.name)}</strong> <small class="destiny-hanja">(위치 ${obj.x})</small></span>
+              <span class="${st.available ? 'accent-jade' : 'panel-subtitle'}">${this._escape(st.statusText)}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      const lastSum = exp.lastInteractionSummary;
+      const lastSummaryHtml = lastSum
+        ? `
+          <div class="action-result-box ${lastSum.tone || ''}">
+            <span class="record-date">${this._escape(lastSum.date)} · ${this._escape(lastSum.title)}</span>
+            <div>${this._escape(lastSum.detail)}</div>
+          </div>
+        `
+        : '';
+
+      this.el.panelContent.innerHTML = `
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">${this._escape(zone.name)}</h2>
+            <span class="panel-subtitle">${this._escape(region ? region.name : '')} · 이동 시 시간 소모 0일</span>
+          </div>
+          <div class="action-btn-row">
+            <button id="btn-back-map" class="btn-ink btn-xs" type="button">지도</button>
+            <button id="btn-back-sanctuary" class="btn-ink btn-xs" type="button">수련처</button>
+          </div>
+        </div>
+
+        ${lastSummaryHtml}
+
+        <div class="info-box gold-frame">
+          <div class="box-title-row">
+            <span class="section-label">구역 위치 (←/→ 또는 A/D 이동 · E 상호작용)</span>
+            <span id="explore-pos-label" class="hud-value" style="font-size:11px;">X: ${Math.round(exp.player.worldX)}</span>
+          </div>
+          <div class="explore-minimap" aria-label="탐험 구역 미니맵">
+            <div class="explore-minimap-track"></div>
+            ${objMarkersHtml}
+            <span id="explore-pos-dot" class="explore-minimap-player" style="left:${playerPct.toFixed(1)}%"></span>
+          </div>
+        </div>
+
+        <div id="explore-nearby-slot" class="info-box">
+          ${this._buildNearbyCardHtml(ch)}
+        </div>
+
+        <div class="info-box">
+          <span class="section-label">구역 내 오브젝트 현황</span>
+          <div class="explore-obj-list">${objListHtml}</div>
+        </div>
+      `;
+
+      const backMapBtn = document.getElementById('btn-back-map');
+      if (backMapBtn) {
+        backMapBtn.addEventListener('click', () => {
+          this.gm.returnToExplorationMap();
+        });
+      }
+
+      const backSancBtn = document.getElementById('btn-back-sanctuary');
+      if (backSancBtn) {
+        backSancBtn.addEventListener('click', () => {
+          this.gm.returnToSanctuary();
+        });
+      }
+
+      this._bindNearbyInteractButton();
+      this._syncExploreInteractBar();
+    }
+
+    _buildNearbyCardHtml(ch) {
+      const exp = this.gm.exploration;
+      const obj = exp.getNearbyObject();
+      if (!obj) {
+        return `
+          <span class="section-label">근접 오브젝트</span>
+          <p class="destiny-desc">좌우로 이동해 영초, 보물상자, 유적, 요수 근처에 다가가면 상호작용할 수 있습니다.</p>
+        `;
+      }
+
+      const st = exp.getObjectStatus(obj, this.gm.time.totalDays);
+      const typeLabels = { herb: '영초', chest: '보물상자', ruin: '유적', monster: '요수' };
+      const costStr = `${obj.timeCostDays || 0}일 소요 · SP -${obj.spCost || 0}`;
+
+      return `
+        <div class="box-title-row">
+          <span class="section-label">근접 오브젝트 · ${typeLabels[obj.type] || obj.type}</span>
+          <span class="${st.available ? 'accent-jade' : 'panel-subtitle'}" style="font-size:11px;font-weight:700;">${this._escape(st.statusText)}</span>
+        </div>
+        <strong class="zone-name">${this._escape(obj.name)}</strong>
+        <p class="destiny-desc">${this._escape(obj.description || '')}</p>
+        <div class="panel-subtitle">예상 소모: ${this._escape(costStr)}</div>
+        <button
+          id="btn-panel-interact"
+          class="btn-gold btn-sm"
+          data-obj-id="${this._escape(obj.id)}"
+          type="button"
+          ${st.available && ch.isAlive && !ch.isIncapacitated() ? '' : 'disabled'}
+        >${st.available ? `${this._escape(obj.name)} 상호작용 (E)` : this._escape(st.statusText)}</button>
+      `;
+    }
+
+    _bindNearbyInteractButton() {
+      const btn = document.getElementById('btn-panel-interact');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this._triggerExplorationInteract(btn.dataset.objId);
+        });
+      }
+    }
+
+    _syncExplorePositionIndicators() {
+      const exp = this.gm.exploration;
+      const zone = exp.getCurrentZone();
+      if (!zone) return;
+      const bounds = zone.bounds || { minX: 56, maxX: (zone.zoneWidth || 540) - 56 };
+      const span = Math.max(1, bounds.maxX - bounds.minX);
+      const pct = Math.max(4, Math.min(96, 4 + ((exp.player.worldX - bounds.minX) / span) * 92));
+
+      const dot = document.getElementById('explore-pos-dot');
+      if (dot) dot.style.left = `${pct.toFixed(1)}%`;
+
+      const label = document.getElementById('explore-pos-label');
+      if (label) label.textContent = `X: ${Math.round(exp.player.worldX)}`;
+    }
+
+    _syncExploreInteractBar() {
+      const btn = this.el.btnExploreInteract;
+      if (!btn) return;
+      const ch = this.gm.character;
+      const exp = this.gm.exploration;
+      const obj = exp.getNearbyObject();
+      if (!obj || !ch || !ch.isAlive || ch.isIncapacitated()) {
+        btn.disabled = true;
+        btn.textContent = '상호작용 (E)';
+        return;
+      }
+      const st = exp.getObjectStatus(obj, this.gm.time.totalDays);
+      btn.disabled = !st.available;
+      btn.textContent = st.available ? `조사: ${obj.name} (E)` : st.statusText;
+    }
+
+    _updateExploreNearbyUI() {
+      const ch = this.gm.character;
+      if (!ch || this.gm.activeTab !== 'exploration' || this.gm.exploration.viewMode !== 'field') return;
+
+      const slot = document.getElementById('explore-nearby-slot');
+      if (slot) {
+        slot.innerHTML = this._buildNearbyCardHtml(ch);
+        this._bindNearbyInteractButton();
+      }
+
+      const nearbyId = this.gm.exploration.nearbyObjectId;
+      this.el.panelContent.querySelectorAll('.explore-obj-row').forEach((row) => {
+        row.classList.toggle('nearby', row.dataset.objRowId === nearbyId);
+      });
+
+      this._syncExploreInteractBar();
     }
 
     _renderPlannedTab(hanja, title, description, badge) {
